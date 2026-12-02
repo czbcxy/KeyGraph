@@ -1,0 +1,56 @@
+{
+  "name": "keygraph",
+  "version": "0.1.0",
+  "description": "KeyGraph（灵钥）— AI Agent 时代的零知识身份关系图谱与 MCP 凭证网关",
+  "license": "MIT",
+  "type": "commonjs",
+  "main": "electron/main.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "relay": "node src/sync/relay-server.js",
+    "mcp": "node src/mcp-server.js",
+    "test": "node test/e2e.test.js",
+    "dist:mac:native": "zsh macos/build-mac-dmg.sh",
+    "dist:mac": "electron-builder --mac",
+    "dist:win": "electron-builder --win",
+    "dist:linux": "electron-builder --linux",
+    "dist:ext": "mkdir -p dist && cd extension && zip -r ../dist/keygraph-chrome-extension-v0.1.0.zip ."
+  },
+  "build": {
+    "appId": "com.keygraph.vault",
+    "productName": "KeyGraph",
+    "directories": {
+      "buildResources": "build",
+      "output": "dist"
+    },
+    "files": [
+      "electron/**/*",
+      "src/**/*",
+      "public/**/*",
+      "package.json"
+    ],
+    "extraResources": [
+      {
+        "from": "extension",
+        "to": "extension"
+      }
+    ],
+    "mac": {
+      "category": "public.app-category.utilities",
+      "icon": "build/icon.icns",
+      "target": ["dmg", "zip"]
+    },
+    "win": {
+      "icon": "build/icon.png",
+      "target": ["nsis", "portable"]
+    },
+    "linux": {
+      "icon": "build/icon.png",
+      "category": "Utility",
+      "target": ["AppImage", "deb"]
+    }
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

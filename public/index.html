@@ -1,0 +1,2155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>灵钥 KeyGraph</title>
+<style>
+  :root {
+    --bg: #f4f7fb;
+    --sidebar: rgba(255, 255, 255, 0.82);
+    --surface: #ffffff;
+    --surface-subtle: #f8fafc;
+    --surface-hover: #f1f5f9;
+    --border: #e5eaf2;
+    --border-strong: #d0d9e6;
+    --text: #101828;
+    --text-2: #344054;
+    --muted: #667085;
+    --muted-light: #98a2b3;
+    --accent: #0077ed;
+    --accent-soft: rgba(0, 119, 237, 0.09);
+    --accent-border: rgba(0, 119, 237, 0.28);
+    --mint: #0d9488;
+    --mint-soft: #ecfdf5;
+    --green: #10b981;
+    --amber: #f59e0b;
+    --amber-soft: #fffbeb;
+    --danger: #e11d48;
+    --danger-soft: #fff1f2;
+    --shadow-sm: 0 1px 3px rgba(16, 24, 40, 0.04), 0 1px 2px rgba(16, 24, 40, 0.02);
+    --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.06), 0 2px 6px rgba(15, 23, 42, 0.03);
+    --shadow-lg: 0 20px 48px rgba(15, 23, 42, 0.12), 0 4px 12px rgba(15, 23, 42, 0.05);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    position: relative;
+  }
+
+  /* 清爽年轻的日光渐变底色 */
+  .daylight-wash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0;
+    background:
+      radial-gradient(52% 44% at 12% 6%, rgba(56, 189, 248, 0.14), transparent 70%),
+      radial-gradient(46% 38% at 88% 10%, rgba(251, 146, 60, 0.11), transparent 70%),
+      radial-gradient(50% 45% at 65% 94%, rgba(16, 185, 129, 0.10), transparent 70%);
+  }
+
+  .ico {
+    width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.85;
+    fill: none; stroke-linecap: round; stroke-linejoin: round; flex-shrink: 0;
+  }
+  .ico.sm { width: 14px; height: 14px; }
+  .ico.lg { width: 20px; height: 20px; }
+
+  .app-shell {
+    position: relative; z-index: 1;
+    display: grid; grid-template-columns: 236px 1fr;
+    height: 100vh; width: 100vw;
+  }
+
+  /* 左侧边栏 */
+  .sidebar {
+    background: var(--sidebar);
+    backdrop-filter: blur(24px);
+    -webkit-backdrop-filter: blur(24px);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    padding: 18px 12px 14px;
+    gap: 16px;
+    overflow-y: auto;
+  }
+  .brand-row {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 8px 4px;
+  }
+  .brand-logo {
+    display: flex; align-items: center; gap: 10px;
+    font-size: 15.5px; font-weight: 700; color: var(--text); letter-spacing: -0.2px;
+  }
+  .brand-mark {
+    width: 30px; height: 30px; border-radius: 9px;
+    background: linear-gradient(135deg, #0ea5e9, #0077ed);
+    color: #fff; display: flex; align-items: center; justify-content: center;
+    box-shadow: 0 4px 12px rgba(0, 119, 237, 0.24);
+  }
+  .status-dot {
+    width: 7px; height: 7px; border-radius: 50%; background: var(--green);
+    box-shadow: 0 0 0 3px rgba(16, 185, 129, 0.16);
+  }
+
+  .side-section-label {
+    font-size: 11px; font-weight: 600; color: var(--muted-light);
+    letter-spacing: 0.4px; padding: 0 10px 5px;
+  }
+  .side-nav { display: flex; flex-direction: column; gap: 2px; }
+  .nav-item {
+    width: 100%; border: 1px solid transparent; background: transparent;
+    color: var(--text-2); padding: 8px 10px; border-radius: 9px;
+    font-size: 13px; font-weight: 500; cursor: pointer;
+    display: flex; align-items: center; justify-content: space-between;
+    transition: all .14s ease; text-align: left;
+  }
+  .nav-item:hover { background: rgba(15, 23, 42, 0.04); color: var(--text); }
+  .nav-item.active {
+    background: var(--accent-soft);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .nav-left { display: flex; align-items: center; gap: 9px; min-width: 0; }
+  .cat-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
+  .kbd {
+    font-size: 10.5px; padding: 1px 6px; border-radius: 5px;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    color: var(--muted); font-family: ui-monospace, SFMono-Regular, monospace;
+  }
+  .cnt-pill {
+    font-size: 11px; padding: 1px 7px; border-radius: 99px;
+    background: rgba(15, 23, 42, 0.05); color: var(--muted); font-weight: 600;
+  }
+  .nav-item.active .cnt-pill { background: rgba(0, 119, 237, 0.14); color: var(--accent); }
+
+  .side-footer {
+    margin-top: auto; padding-top: 10px;
+    border-top: 1px solid var(--border);
+    display: flex; flex-direction: column; gap: 2px;
+  }
+
+  /* 右侧主区域 */
+  .workspace {
+    display: flex; flex-direction: column;
+    height: 100vh; overflow: hidden;
+    padding: 16px 22px 18px;
+    gap: 12px;
+  }
+
+  .spotlight-wrap { flex-shrink: 0; }
+  .spotlight {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 13px;
+    padding: 6px 10px 6px 14px;
+    display: flex; align-items: center; gap: 10px;
+    box-shadow: var(--shadow-sm);
+    transition: border-color .16s, box-shadow .16s;
+  }
+  .spotlight:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 3px rgba(0, 119, 237, 0.12), var(--shadow-sm);
+  }
+  .spotlight input {
+    flex: 1; background: transparent; border: none; outline: none;
+    color: var(--text); font-size: 14px; padding: 5px 0;
+  }
+  .spotlight input::placeholder { color: var(--muted-light); }
+
+  .quick-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-top: 8px; padding: 0 2px; gap: 8px; flex-wrap: wrap;
+  }
+  .chips { display: flex; gap: 6px; flex-wrap: wrap; }
+  .chip {
+    font-size: 12px; padding: 4px 11px; border-radius: 99px;
+    background: rgba(255,255,255,0.85); border: 1px solid var(--border);
+    color: var(--muted); cursor: pointer; transition: .14s;
+  }
+  .chip:hover { border-color: var(--accent-border); color: var(--accent); background: #fff; }
+
+  /* 通用按钮 */
+  button { font-family: inherit; }
+  .btn {
+    cursor: pointer; border: 1px solid var(--border);
+    background: var(--surface); color: var(--text-2);
+    padding: 7px 12px; border-radius: 9px; font-size: 12.5px; font-weight: 500;
+    transition: all .14s ease; display: inline-flex; align-items: center; gap: 6px;
+    box-shadow: 0 1px 2px rgba(16, 24, 40, 0.03);
+  }
+  .btn:hover { background: var(--surface-subtle); border-color: var(--border-strong); color: var(--text); }
+  .btn.ghost { background: transparent; border-color: transparent; box-shadow: none; color: var(--muted); }
+  .btn.ghost:hover { background: rgba(15, 23, 42, 0.05); color: var(--text); }
+  .btn.primary {
+    background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600;
+    box-shadow: 0 2px 8px rgba(0, 119, 237, 0.22);
+  }
+  .btn.primary:hover { background: #0066cc; border-color: #0066cc; color: #fff; }
+  .btn.success {
+    background: var(--mint-soft); border-color: rgba(13, 148, 136, 0.28); color: #0f766e; font-weight: 600;
+  }
+  .btn.success:hover { background: #d1fae5; }
+  .btn.danger {
+    background: var(--danger-soft); border-color: rgba(225, 29, 72, 0.24); color: var(--danger); font-weight: 500;
+  }
+  .btn.danger:hover { background: #ffe4e6; border-color: rgba(225, 29, 72, 0.4); }
+  .btn.sm { padding: 5px 10px; font-size: 12px; border-radius: 8px; }
+
+  /* 结果提示浮条 */
+  .answer-banner {
+    display: none; position: relative;
+    background: #ffffff;
+    border: 1px solid var(--accent-border);
+    border-left: 3.5px solid var(--accent);
+    border-radius: 12px; padding: 12px 36px 12px 15px;
+    font-size: 13px; line-height: 1.65; white-space: normal; color: var(--text-2);
+    max-height: 165px; overflow-y: auto; overflow-x: hidden; flex-shrink: 0;
+    box-shadow: var(--shadow-sm);
+  }
+  #answerContent, #ingestResultBox { white-space: pre-wrap; word-break: break-word; overflow-wrap: anywhere; }
+  .answer-close {
+    position: absolute; top: 8px; right: 10px; background: transparent; border: none;
+    color: var(--muted-light); cursor: pointer; font-size: 15px; padding: 4px;
+  }
+
+  .alert-bar {
+    display: none; flex-shrink: 0;
+    background: var(--amber-soft); border: 1px solid rgba(245, 158, 11, 0.4);
+    border-radius: 11px; padding: 9px 14px; color: #92400e;
+    align-items: center; justify-content: space-between; font-size: 12.5px;
+  }
+
+  /* ==================== 视图 1：密码本双栏 ==================== */
+  .vault-split {
+    flex: 1; min-height: 0;
+    display: grid; grid-template-columns: 368px 1fr; gap: 14px;
+  }
+  .list-pane {
+    background: var(--surface);
+    border: 1px solid var(--border); border-radius: 14px;
+    display: flex; flex-direction: column; overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .list-header {
+    padding: 10px 12px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    font-size: 12.5px; font-weight: 600; color: var(--text-2);
+    background: var(--surface-subtle);
+  }
+  .batch-bar {
+    display: none; padding: 8px 12px; border-bottom: 1px solid var(--border);
+    background: #f0f7ff; align-items: center; justify-content: space-between; gap: 6px;
+    font-size: 12px; color: var(--accent); font-weight: 500;
+  }
+  .list-scroll { flex: 1; overflow-y: auto; padding: 6px; display: flex; flex-direction: column; gap: 2px; }
+  .acc-row {
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 10px; border-radius: 10px; cursor: pointer;
+    border: 1px solid transparent; transition: background .12s ease;
+  }
+  .acc-row:hover { background: var(--surface-hover); }
+  .acc-row.selected {
+    background: var(--accent-soft);
+    border-color: rgba(0, 119, 237, 0.2);
+  }
+  .acc-row.blast { border-color: rgba(225, 29, 72, 0.45); background: var(--danger-soft); }
+  .row-check { width: 15px; height: 15px; accent-color: var(--accent); cursor: pointer; flex-shrink: 0; }
+  .monogram {
+    width: 34px; height: 34px; border-radius: 9px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700; font-size: 14px; color: #fff;
+  }
+  .row-meta { flex: 1; min-width: 0; }
+  .row-title { font-size: 13.5px; font-weight: 600; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .row-sub { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+  .row-actions { display: flex; align-items: center; gap: 4px; opacity: 0; transition: opacity .12s; flex-shrink: 0; }
+  .acc-row:hover .row-actions, .acc-row.selected .row-actions { opacity: 1; }
+  .icon-btn {
+    border: 1px solid var(--border); background: #fff; color: var(--muted);
+    width: 26px; height: 26px; border-radius: 7px; display: inline-flex;
+    align-items: center; justify-content: center; cursor: pointer; transition: .12s;
+  }
+  .icon-btn:hover { color: var(--accent); border-color: var(--accent-border); }
+  .icon-btn.del:hover { color: var(--danger); border-color: rgba(225, 29, 72, 0.35); background: var(--danger-soft); }
+
+  /* 右侧详情 */
+  .detail-pane {
+    background: var(--surface);
+    border: 1px solid var(--border); border-radius: 14px;
+    padding: 24px 26px; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 18px;
+    box-shadow: var(--shadow-sm);
+  }
+  .detail-empty {
+    margin: auto; text-align: center; color: var(--muted); max-width: 320px; line-height: 1.7; font-size: 13px;
+  }
+  .detail-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; }
+  .detail-head-left { display: flex; align-items: center; gap: 14px; min-width: 0; }
+  .monogram.lg { width: 48px; height: 48px; border-radius: 13px; font-size: 20px; }
+  .detail-title { font-size: 19px; font-weight: 700; color: var(--text); letter-spacing: -0.2px; word-break: break-all; }
+  .detail-sub { font-size: 12.5px; color: var(--muted); margin-top: 3px; }
+
+  .cred-card {
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    border-radius: 12px; overflow: hidden;
+  }
+  .cred-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 13px 16px; border-bottom: 1px solid var(--border);
+  }
+  .cred-row:last-child { border-bottom: none; }
+  .cred-lbl { font-size: 12px; color: var(--muted); width: 76px; flex-shrink: 0; font-weight: 500; }
+  .cred-val { flex: 1; font-family: ui-monospace, SFMono-Regular, monospace; font-size: 13.5px; color: var(--text); word-break: break-all; }
+
+  .rel-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 6px 11px; border-radius: 9px; font-size: 12px;
+    background: #f0f9ff; border: 1px solid #bae6fd;
+    color: #0369a1; cursor: pointer; transition: .14s;
+  }
+  .rel-chip:hover { background: #e0f2fe; }
+  .tag { font-size: 11px; padding: 2px 8px; border-radius: 99px; background: var(--surface-subtle); border: 1px solid var(--border); color: var(--text-2); font-weight: 500; }
+  .tag.ok { background: var(--mint-soft); border-color: #a7f3d0; color: #047857; }
+  .tag.warn { background: var(--amber-soft); border-color: #fde68a; color: #b45309; }
+
+  /* ==================== 视图 2：添加与导入 ==================== */
+  .ingest-view { display: none; flex: 1; overflow-y: auto; padding: 18px 8px 34px; }
+  .ingest-wrap { max-width: 760px; margin: 0 auto; display: flex; flex-direction: column; gap: 18px; }
+  .ingest-title { font-size: 22px; font-weight: 700; color: var(--text); letter-spacing: -0.3px; }
+  .composer {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 16px; padding: 18px; box-shadow: var(--shadow-md);
+  }
+  .composer textarea {
+    width: 100%; min-height: 124px; background: transparent; border: none; outline: none;
+    color: var(--text); font-size: 14.5px; line-height: 1.7; resize: vertical; font-family: inherit;
+  }
+  .composer textarea::placeholder { color: var(--muted-light); }
+  .composer-foot {
+    display: flex; align-items: center; justify-content: space-between;
+    padding-top: 12px; margin-top: 10px; border-top: 1px solid var(--border);
+    flex-wrap: wrap; gap: 10px;
+  }
+  .ingest-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .feature-tile {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 14px; padding: 18px; display: flex; flex-direction: column;
+    justify-content: space-between; gap: 14px; box-shadow: var(--shadow-sm);
+    transition: border-color .16s, box-shadow .16s;
+  }
+  .feature-tile:hover { border-color: var(--accent-border); box-shadow: var(--shadow-md); }
+
+  /* ==================== 视图 3：清爽点阵关联图 ==================== */
+  .graph-stage {
+    display: none; flex: 1; min-height: 0;
+    background-color: #f8fafc;
+    background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+    background-size: 22px 22px;
+    border: 1px solid var(--border); border-radius: 16px;
+    position: relative; overflow: hidden;
+    box-shadow: var(--shadow-sm);
+  }
+  .graph-hud {
+    position: absolute; top: 14px; left: 16px; right: 16px;
+    display: flex; justify-content: space-between; align-items: center;
+    pointer-events: none; z-index: 5;
+  }
+  .graph-hud > * { pointer-events: auto; }
+  .graph-pill {
+    background: rgba(255, 255, 255, 0.92); backdrop-filter: blur(12px);
+    border: 1px solid var(--border); padding: 7px 13px;
+    border-radius: 10px; font-size: 12px; color: var(--text-2);
+    box-shadow: var(--shadow-sm);
+  }
+  .graph-tooltip {
+    position: absolute; display: none; width: 316px;
+    background: rgba(255, 255, 255, 0.97); backdrop-filter: blur(16px);
+    border: 1px solid var(--border-strong); border-radius: 14px;
+    padding: 14px 16px; box-shadow: var(--shadow-lg);
+    z-index: 15; font-size: 12px; color: var(--text-2);
+  }
+  .graph-tooltip .gt-title { font-size: 14px; font-weight: 700; color: var(--text); margin-bottom: 3px; word-break: break-all; }
+  .graph-tooltip .gt-sec {
+    background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 8px;
+    padding: 8px 10px; font-family: ui-monospace, monospace; font-size: 11.5px; color: var(--text);
+    margin: 8px 0; word-break: break-all;
+  }
+  #graphCanvas { width: 100%; height: 100%; display: block; cursor: grab; }
+  .graph-search {
+    display: flex; align-items: center; gap: 8px; width: 420px; max-width: 60vw;
+    background: #fff; border: 1px solid var(--border); border-radius: 11px;
+    padding: 5px 6px 5px 11px; box-shadow: var(--shadow-sm);
+  }
+  .graph-search:focus-within { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,119,237,0.12); }
+  .graph-search input { flex: 1; border: none; outline: none; background: transparent; font-size: 13px; color: var(--text); padding: 4px 0; }
+  .lookup-panel {
+    display: none; position: absolute; top: 66px; right: 16px; bottom: 16px; width: 268px; z-index: 6;
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(14px);
+    border: 1px solid var(--border); border-radius: 13px; box-shadow: var(--shadow-md);
+    flex-direction: column; overflow: hidden;
+  }
+  .lookup-head { padding: 11px 13px; border-bottom: 1px solid var(--border); font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
+  .lookup-list { flex: 1; overflow-y: auto; padding: 5px; }
+  .lookup-item {
+    display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 9px; cursor: pointer;
+  }
+  .lookup-item:hover { background: var(--surface-hover); }
+  .lookup-item .monogram { width: 28px; height: 28px; border-radius: 8px; font-size: 12px; }
+
+  /* 弹窗与表单 */
+  .modal-mask {
+    position: fixed; inset: 0; background: rgba(15, 23, 42, 0.32);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    display: none; align-items: center; justify-content: center;
+    z-index: 60; padding: 18px;
+  }
+  #authOverlay {
+    background:
+      radial-gradient(50% 45% at 20% 15%, rgba(56, 189, 248, 0.18), transparent 70%),
+      radial-gradient(50% 45% at 82% 85%, rgba(16, 185, 129, 0.14), transparent 70%),
+      #f4f7fb;
+  }
+  .modal-card {
+    width: 560px; max-width: 100%; max-height: 88vh; overflow-y: auto;
+    background: #ffffff; border: 1px solid var(--border);
+    border-radius: 18px; padding: 24px; box-shadow: var(--shadow-lg);
+  }
+  .modal-card h2 { font-size: 17.5px; font-weight: 700; color: var(--text); margin-bottom: 6px; }
+  .tabs { display: flex; gap: 6px; margin: 12px 0 16px; border-bottom: 1px solid var(--border); padding-bottom: 10px; }
+  .field { margin-bottom: 12px; }
+  .field label { display: block; font-size: 12px; font-weight: 500; color: var(--text-2); margin-bottom: 5px; }
+  .field input, .field select, .field textarea {
+    width: 100%; background: var(--surface-subtle); border: 1px solid var(--border);
+    color: var(--text); border-radius: 9px; padding: 9px 12px; font-size: 13px; outline: none; font-family: inherit;
+    transition: border-color .14s, background .14s;
+  }
+  .field input:focus, .field select:focus, .field textarea:focus {
+    background: #fff; border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0, 119, 237, 0.1);
+  }
+  .row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .lease-item { background: var(--surface-subtle); border: 1px solid var(--border); border-radius: 11px; padding: 11px 13px; margin-bottom: 9px; font-size: 12.5px; }
+  pre.code-box { background: #f8fafc; border: 1px solid var(--border); border-radius: 9px; padding: 10px 12px; font-size: 11.5px; color: #0369a1; white-space: pre-wrap; word-break: break-all; }
+  .muted { color: var(--muted); font-size: 12px; line-height: 1.55; }
+
+  /* 底部轻提示 + 撤销删除条 */
+  .toast-float {
+    position: fixed; bottom: 22px; right: 24px; z-index: 95;
+    background: #101828; color: #ffffff; font-weight: 500;
+    padding: 10px 15px; border-radius: 11px; font-size: 13px; display: none;
+    align-items: center; gap: 12px;
+    box-shadow: 0 12px 28px rgba(16, 24, 40, 0.22);
+  }
+  .toast-undo-btn {
+    background: rgba(255,255,255,0.16); border: none; color: #7dd3fc;
+    padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .toast-undo-btn:hover { background: rgba(255,255,255,0.26); }
+</style>
+</head>
+<body>
+<div class="daylight-wash"></div>
+
+<!-- 统一轻提示（支持带「撤销」动作） -->
+<div class="toast-float" id="toastEl">
+  <span id="toastText">已复制</span>
+  <button class="toast-undo-btn" id="toastUndoBtn" style="display:none;" onclick="undoRecentDelete()">撤销删除</button>
+</div>
+
+<!-- 解锁 / 初始化遮罩 -->
+<div class="modal-mask" id="authOverlay" style="display:flex;">
+  <div class="modal-card" style="width:410px;">
+    <div style="display:flex;align-items:center;gap:10px;margin-bottom:8px;">
+      <div class="brand-mark">
+        <svg class="ico" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+      </div>
+      <h2 style="margin:0;">灵钥 KeyGraph</h2>
+    </div>
+    <p class="muted" id="authDesc" style="margin-bottom:16px;">简洁、安全、只存在本机的个人账号与密码本。</p>
+
+    <div id="initRecoveryBox" style="display:none;">
+      <p style="color:#b45309;font-size:12.5px;margin-bottom:8px;">请妥善保存这串恢复密钥（忘记指纹或换机恢复时使用）：</p>
+      <pre class="code-box" id="newSecretKeyText" style="color:#b45309;border-style:dashed;border-color:#f59e0b;background:#fffbeb;"></pre>
+      <button class="btn primary" style="width:100%;justify-content:center;margin-top:14px;padding:11px;" onclick="finishInit()">我已保存，下一步</button>
+    </div>
+
+    <div id="bioEnrollBox" style="display:none;">
+      <div style="background:#f0f9ff;border:1px solid #bae6fd;border-radius:11px;padding:13px;margin-bottom:14px;font-size:12.5px;line-height:1.6;color:#0c4a6e;">
+        密码验证通过。现在验证一次本机 <b>Touch ID 指纹</b> 即可开启快捷解锁，后续打开默认验证指纹直入；若连续多次指纹不匹配，将自动清除指纹并回退密码验证。
+      </div>
+      <button class="btn primary" id="btnEnrollBio" style="width:100%;justify-content:center;padding:12px 16px;font-size:13.5px;border-radius:10px;" onclick="enrollBiometricNow()">
+        验证指纹加入快捷解锁
+      </button>
+      <div id="enrollBioErr" style="color:var(--danger);font-size:12px;margin-top:8px;text-align:center;"></div>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:12px;gap:8px;">
+        <button class="btn ghost sm" type="button" onclick="skipBiometricEnroll(false)">暂不录入，先进入</button>
+        <button class="btn ghost sm" type="button" onclick="skipBiometricEnroll(true)">坚持使用密码（不再提示）</button>
+      </div>
+    </div>
+
+    <div id="bioUnlockBox" style="display:none;">
+      <button class="btn primary" id="btnBioUnlock" style="width:100%;justify-content:center;padding:13px 16px;font-size:14px;border-radius:11px;" onclick="unlockWithBiometric()">
+        <svg class="ico" viewBox="0 0 24 24"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+        <span>使用 Touch ID 指纹解锁</span>
+      </button>
+      <div id="bioErr" style="color:var(--danger);font-size:12px;margin-top:10px;text-align:center;"></div>
+      <div style="text-align:center;margin-top:12px;">
+        <button class="btn ghost sm" type="button" onclick="toggleManualUnlock(true)">改用总密码解锁</button>
+      </div>
+    </div>
+
+    <div id="authForm">
+      <div class="field"><label>总密码</label><input type="password" id="inpMaster" placeholder="输入至少 4 位总密码" onkeydown="if(event.key==='Enter') submitAuth()" /></div>
+      <div class="field" id="secretKeyField" style="display:none;"><label>恢复密钥（KG-...）</label><input type="text" id="inpSecretKey" placeholder="粘贴你的恢复密钥" onkeydown="if(event.key==='Enter') submitAuth()" /></div>
+      <div class="field" id="demoSeedField">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-2);">
+          <input type="checkbox" id="chkDemo" checked style="width:auto;" /> 载入几条示例账号方便上手
+        </label>
+      </div>
+      <div id="authErr" style="color:var(--danger);font-size:12px;margin-bottom:10px;line-height:1.5;"></div>
+      <button class="btn primary" style="width:100%;justify-content:center;padding:11px;" id="btnAuthSubmit" onclick="submitAuth()">创建密码本</button>
+      <div id="backToBioRow" style="display:none;text-align:center;margin-top:10px;">
+        <button class="btn ghost sm" type="button" onclick="toggleManualUnlock(false)">← 返回指纹解锁</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- 主界面 -->
+<div class="app-shell">
+  <aside class="sidebar">
+    <div class="brand-row">
+      <div class="brand-logo">
+        <div class="brand-mark">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+        </div>
+        <span>灵钥 KeyGraph</span>
+      </div>
+      <span class="status-dot" title="本地 AES-256 加密已开启"></span>
+    </div>
+
+    <div>
+      <div class="side-section-label">视图</div>
+      <div class="side-nav">
+        <button id="navSearch" class="nav-item active" onclick="switchView('cards')">
+          <span class="nav-left">
+            <svg class="ico" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+            <span>全部密码</span>
+          </span>
+          <span class="kbd">⌘K</span>
+        </button>
+        <button id="navIngest" class="nav-item" onclick="switchView('ingest')">
+          <span class="nav-left">
+            <svg class="ico" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+            <span>添加与导入</span>
+          </span>
+        </button>
+        <button id="navGraph" class="nav-item" onclick="switchView('graph')">
+          <span class="nav-left">
+            <svg class="ico" viewBox="0 0 24 24"><circle cx="6" cy="6" r="3"/><circle cx="18" cy="6" r="3"/><circle cx="12" cy="18" r="3"/><path d="M8.5 7.5 11 15.5"/><path d="M15.5 7.5 13 15.5"/></svg>
+            <span>关联视图</span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <div style="flex:1;min-height:0;overflow-y:auto;">
+      <div class="side-section-label">分组</div>
+      <div class="side-nav" id="catSidebar"></div>
+    </div>
+
+    <div class="side-footer">
+      <button class="nav-item" onclick="openBlacklistModal()">
+        <span class="nav-left">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.7 5.7 12.6 12.6"/></svg>
+          <span>屏蔽名单</span>
+        </span>
+        <span class="cnt-pill" id="blacklistCountPill">0</span>
+      </button>
+      <button class="nav-item" onclick="openCleanerModal()">
+        <span class="nav-left">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg>
+          <span>批量整理与清理</span>
+        </span>
+      </button>
+      <button class="nav-item" id="btnSidebarBio" onclick="toggleSidebarBiometric()">
+        <span class="nav-left">
+          <svg class="ico" viewBox="0 0 24 24"><path d="M2 12a10 10 0 0 1 18-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 12 0c0 3-.5 6-1 7.5"/><path d="M12 10v8"/></svg>
+          <span id="sidebarBioText">指纹解锁：未开启</span>
+        </span>
+      </button>
+      <button class="nav-item" onclick="openAiModal('ai')">
+        <span class="nav-left">
+          <svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span id="aiStateBadge">设置与扩展</span>
+        </span>
+      </button>
+      <button class="nav-item" style="color:var(--danger);" onclick="lockVault()">
+        <span class="nav-left">
+          <svg class="ico" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>
+          <span>锁定密码本</span>
+        </span>
+      </button>
+    </div>
+  </aside>
+
+  <section class="workspace">
+    <!-- 顶部搜索栏 -->
+    <div class="spotlight-wrap" id="searchHero">
+      <div class="spotlight">
+        <svg class="ico" style="color:var(--muted-light);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="filterInput" placeholder="搜索网站、账号、邮箱或尾号" oninput="onSearchInput()" />
+        <button id="btnClearSearch" class="btn ghost sm" style="display:none;" onclick="clearSearchInput()">清空</button>
+      </div>
+      <div class="quick-bar" style="justify-content:flex-end;">
+        <div style="display:flex;align-items:center;gap:10px;">
+          <button id="btnClearBlast" class="btn danger sm" style="display:none;" onclick="clearBlast()">清除影响高亮</button>
+          <span class="muted" id="statsLine">加载中…</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 网页填充待审批条 -->
+    <div class="alert-bar" id="alertBar">
+      <span id="alertText"></span>
+      <div style="display:flex;gap:6px;">
+        <button class="btn success sm" id="btnApproveTop">允许本次填充 (30秒)</button>
+        <button class="btn danger sm" id="btnDenyTop">拒绝</button>
+      </div>
+    </div>
+
+    <!-- 视图 1：左列表 + 右详情（支持单条即删、多选批删、一键拉黑网址） -->
+    <div class="vault-split" id="vaultSplit">
+      <div class="list-pane">
+        <div class="list-header">
+          <span id="listTitle">主身份</span>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <span class="muted" id="listCount">0 项</span>
+            <button class="btn sm" id="btnToggleSelect" style="padding:3px 9px;" onclick="toggleSelectMode()">多选</button>
+          </div>
+        </div>
+        <div class="batch-bar" id="batchBar">
+          <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+            <input type="checkbox" id="chkSelectAllPage" class="row-check" onchange="toggleSelectAllVisible(this.checked)" />
+            <span id="selectedCountText">已选 0 项</span>
+          </label>
+          <div style="display:flex;gap:5px;">
+            <button class="btn danger sm" style="padding:3px 8px;" onclick="deleteSelectedNodes(false)">删除</button>
+            <button class="btn danger sm" style="padding:3px 8px;" onclick="deleteSelectedNodes(true)" title="删除所选并将对应网址加入黑名单，以后不再导入">删并拉黑网址</button>
+          </div>
+        </div>
+        <div class="list-scroll" id="accountList"></div>
+      </div>
+
+      <div class="detail-pane" id="detailPane">
+        <div class="detail-empty">
+          <div style="font-size:15px;font-weight:600;color:var(--text-2);margin-bottom:6px;">选择左侧一条账号查看详情</div>
+          <div>支持一键复制密码、查看动态验证码、删除不需要的条目，或将测试/广告网址加入屏蔽名单。</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 视图 2：添加与导入 -->
+    <div class="ingest-view" id="ingestPage">
+      <div class="ingest-wrap">
+        <div>
+          <div class="ingest-title">添加账号与浏览器导入</div>
+          <p class="muted" style="margin-top:5px;">直接输入或粘贴备忘录文字即可自动识别归档；同一网站多次补充会自动合并。已在「屏蔽名单」中的地址会自动跳过。</p>
+        </div>
+        <div class="composer">
+          <textarea id="ingestInput" placeholder="直接输入或粘贴多行，例如：&#10;• 用搜狐邮箱注册了 Vercel，密码 Demo2026，绑了尾号 8899 手机&#10;• 美区 Apple ID 没绑国内手机，关联了主力 Gmail"></textarea>
+          <div class="composer-foot">
+            <div class="chips">
+              <span class="chip" onclick="document.getElementById('ingestInput').value='我用搜狐邮箱注册了 Vercel，密码 Demo2026，绑了尾号 8899 手机'">填入示例：新增账号</span>
+              <span class="chip" onclick="document.getElementById('ingestInput').value='Vercel 密码改成了 Vercel#2026，已开启两步验证'">填入示例：补充更新</span>
+            </div>
+            <div style="display:flex;gap:8px;">
+              <button class="btn" onclick="startVoice('ingest')">语音输入</button>
+              <button class="btn primary" onclick="runIngest()">保存并自动合并</button>
+            </div>
+          </div>
+          <div class="answer-banner" id="ingestResultBox" style="margin-top:12px;"></div>
+        </div>
+
+        <div class="ingest-cards">
+          <div class="feature-tile">
+            <div>
+              <h3 style="font-size:15px;font-weight:600;margin-bottom:6px;">导入浏览器保存的密码</h3>
+              <p class="muted">自动读取 Chrome / Safari / Edge 导出的 CSV，自动去重留优，并自动拦截黑名单中的无用网址。</p>
+            </div>
+            <button class="btn success" style="justify-content:center;" onclick="openBrowserSyncModal()">打开浏览器导入工具</button>
+          </div>
+          <div class="feature-tile">
+            <div>
+              <h3 style="font-size:15px;font-weight:600;margin-bottom:6px;">安装浏览器自动填充扩展</h3>
+              <p class="muted">安装后日常登录网站自动记录更新（黑名单内的测试或内网地址会自动忽略不记）。</p>
+            </div>
+            <button class="btn" style="justify-content:center;" onclick="openExtModal()">查看安装步骤</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 视图 3：清爽点阵关联视图 -->
+    <div class="graph-stage" id="graphStage">
+      <div class="graph-hud">
+        <div style="display:flex;flex-direction:column;gap:6px;align-items:flex-start;">
+          <div class="graph-search">
+            <svg class="ico sm" style="color:var(--muted-light);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input id="acctLookupInput" placeholder="输入邮箱 / 手机号 / 用户名，查它用在了哪些网站" onkeydown="if(event.key==='Enter') runAccountLookup()" />
+            <button class="btn primary sm" onclick="runAccountLookup()">查询</button>
+            <button id="btnLookupClear" class="btn ghost sm" style="display:none;" onclick="clearAccountLookup()">清除</button>
+          </div>
+          <div class="graph-pill" id="graphHudText">悬停节点可查看密码、关联或直接删除，双击聚焦子图</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button id="btnExitFocus" class="btn danger sm" style="display:none;" onclick="exitGraphFocus()">← 返回分组</button>
+          <button id="btnGraphPrev" class="btn sm" onclick="shiftGraphPage(-1)">上一页</button>
+          <button id="btnGraphNext" class="btn sm" onclick="shiftGraphPage(1)">下一页</button>
+        </div>
+      </div>
+      <div class="lookup-panel" id="lookupPanel"></div>
+      <canvas id="graphCanvas"></canvas>
+      <div class="graph-tooltip" id="graphTooltip" onmouseenter="tooltipHovered=true" onmouseleave="tooltipHovered=false;scheduleHideTooltip()"></div>
+    </div>
+  </section>
+</div>
+
+<!-- 屏蔽网址黑名单弹窗 -->
+<div class="modal-mask" id="blacklistModal">
+  <div class="modal-card" style="width:560px;">
+    <h2>屏蔽网址黑名单</h2>
+    <p class="muted" style="margin-bottom:12px;">加入黑名单的域名、IP 或端口，以后从浏览器同步、插件采集或文本录入时都会<strong>自动跳过不再加入</strong>。</p>
+    <div style="display:flex;gap:8px;margin-bottom:8px;">
+      <input id="inpBlockPattern" style="flex:1;background:var(--surface-subtle);border:1px solid var(--border);border-radius:9px;padding:9px 12px;font-size:13px;" placeholder="输入网址、域名、IP 前缀或端口，如 localhost / 192.168. / :8080 / example.com" onkeydown="if(event.key==='Enter') submitAddBlacklist()" />
+      <button class="btn primary" onclick="submitAddBlacklist()">加入黑名单</button>
+    </div>
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:12px;">
+      <div class="chips">
+        <span class="chip" onclick="quickAddBlock('localhost')">+ localhost</span>
+        <span class="chip" onclick="quickAddBlock('127.0.0.1')">+ 127.0.0.1</span>
+        <span class="chip" onclick="quickAddBlock('192.168.')">+ 192.168.* 内网</span>
+        <span class="chip" onclick="quickAddBlock('10.')">+ 10.* 内网</span>
+      </div>
+      <label style="display:flex;align-items:center;gap:5px;font-size:12px;color:var(--text-2);cursor:pointer;">
+        <input type="checkbox" id="chkPurgeExisting" checked style="width:auto;" /> 同时删除库内已有匹配项
+      </label>
+    </div>
+    <div id="blacklistMsg" class="muted" style="color:var(--mint);margin-bottom:8px;"></div>
+    <div id="blacklistItems" style="max-height:320px;overflow-y:auto;"></div>
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;">
+      <button class="btn" onclick="document.getElementById('blacklistModal').style.display='none'">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 批量整理与清理弹窗 -->
+<div class="modal-mask" id="cleanerModal">
+  <div class="modal-card" style="width:660px;">
+    <h2>批量整理与清理</h2>
+    <p class="muted" style="margin-bottom:12px;">自动筛出本地调试地址、误存的验证码、旧后台及重复项；可整组删除、整组拉黑或调整分组，误删可随时撤销。</p>
+    <div style="display:flex;gap:8px;margin-bottom:12px;">
+      <input id="cleanInstruction" style="flex:1;background:var(--surface-subtle);border:1px solid var(--border);border-radius:9px;padding:9px 12px;font-size:13px;" placeholder="可输入关键词筛选，如：kibana、测试、163…" onkeydown="if(event.key==='Enter') runCleanScan()" />
+      <button class="btn primary" onclick="runCleanScan()">重新扫描</button>
+      <button id="btnUndoClean" class="btn success" style="display:none;" onclick="undoLastClean()">撤销上次删除</button>
+    </div>
+    <div id="cleanMsg" class="muted" style="color:var(--mint);margin-bottom:10px;"></div>
+    <div id="cleanBuckets" style="max-height:400px;overflow-y:auto;"></div>
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;">
+      <button class="btn" onclick="document.getElementById('cleanerModal').style.display='none'">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 浏览器密码导入弹窗 -->
+<div class="modal-mask" id="syncBrowserModal">
+  <div class="modal-card" style="width:540px;">
+    <h2>导入浏览器密码</h2>
+    <p class="muted" style="margin-bottom:12px;">自动合并重复账号并保留最新可用密码，黑名单中的网址将自动跳过不予导入。</p>
+    <div class="lease-item" style="margin-bottom:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <b>扫描「下载」文件夹中的 CSV</b>
+        <button class="btn sm" onclick="detectBrowserFiles()">重新扫描</button>
+      </div>
+      <div id="detectedCsvList" class="muted">正在检查 ~/Downloads…</div>
+      <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:#b45309;cursor:pointer;">
+        <input type="checkbox" id="chkShredCsv" checked style="width:auto;" /> 导入完成后自动删除原明文 CSV 文件
+      </label>
+    </div>
+    <div class="lease-item" style="line-height:1.7;">
+      <div><b>Chrome 导出地址：</b><code style="color:var(--accent);">chrome://password-manager/settings</code> <button class="btn sm" style="padding:2px 7px;" onclick="copySyncText('chrome://password-manager/settings')">复制</button></div>
+      <div class="muted">在浏览器导出密码 CSV 到下载目录后，点击上方「重新扫描」即可导入。</div>
+    </div>
+    <div class="field">
+      <label>或直接粘贴 CSV 文本导入</label>
+      <textarea id="browserCsvPaste" rows="3" placeholder="name,url,username,password"></textarea>
+      <button class="btn primary" style="width:100%;justify-content:center;margin-top:8px;" onclick="syncPastedBrowserCsv()">去重合并并导入</button>
+    </div>
+    <pre class="code-box" id="browserSyncReport" style="display:none;"></pre>
+    <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+      <button class="btn" onclick="document.getElementById('syncBrowserModal').style.display='none'">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 设置与扩展弹窗 -->
+<div class="modal-mask" id="aiModal">
+  <div class="modal-card">
+    <h2>设置与扩展连接</h2>
+    <div class="tabs">
+      <button id="tabAi" class="btn sm primary" onclick="switchModalTab('ai')">解析模型设置</button>
+      <button id="tabLease" class="btn sm" onclick="switchModalTab('lease')">临时授权通行证</button>
+      <button id="tabMore" class="btn sm" onclick="switchModalTab('more')">同步与接口</button>
+    </div>
+
+    <div id="paneAi">
+      <p class="muted" style="margin-bottom:12px;">可选接入大模型辅助拆解复杂备忘录与问答（密钥仅加密保存在本机；不开启也可正常使用全部本地功能）。</p>
+      <div class="field">
+        <label>服务商</label>
+        <select id="aiProvider" onchange="applyProviderPreset()">
+          <option value="deepseek">DeepSeek (api.deepseek.com)</option>
+          <option value="openai">OpenAI (api.openai.com)</option>
+          <option value="qwen">通义千问 (dashscope.aliyuncs.com)</option>
+          <option value="ollama">本地 Ollama (127.0.0.1:11434)</option>
+          <option value="custom">自定义兼容接口</option>
+        </select>
+      </div>
+      <div class="row2">
+        <div class="field"><label>接口地址 (Base URL)</label><input id="aiBaseUrl" /></div>
+        <div class="field"><label>模型名称 (Model)</label><input id="aiModel" /></div>
+      </div>
+      <div class="field"><label>API Key（本机加密存储）</label><input id="aiKey" type="password" placeholder="sk-..." /></div>
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-2);">
+          <input type="checkbox" id="aiEnabled" style="width:auto;" /> 启用模型辅助解析与问答
+        </label>
+      </div>
+      <div id="aiSaveMsg" class="muted" style="color:var(--mint);margin-bottom:8px;"></div>
+      <button class="btn primary" style="width:100%;justify-content:center;" onclick="saveAiConfig()">保存设置</button>
+    </div>
+
+    <div id="paneLease" style="display:none;">
+      <p class="muted" style="margin-bottom:12px;">为外部工具签发限定时长与次数的临时通行证，到期自动失效，可随时收回。</p>
+      <div class="row2">
+        <div class="field"><label>工具名称</label><input id="leaseAgent" value="Desktop Helper" /></div>
+        <div class="field">
+          <label>权限范围</label>
+          <select id="leaseScope">
+            <option value="blind_fill">仅网页自动填充（不暴露明文）</option>
+            <option value="graph_only">仅查询账号关联（不含密码）</option>
+            <option value="secret_lease">限时限次读取凭证</option>
+          </select>
+        </div>
+      </div>
+      <div class="row2">
+        <div class="field"><label>有效时长（分钟）</label><input id="leaseMins" type="number" min="1" max="10080" value="15" /></div>
+        <div class="field"><label>最大可用次数</label><input id="leaseUses" type="number" min="1" max="100" value="3" /></div>
+      </div>
+      <button class="btn primary" style="width:100%;justify-content:center;margin-bottom:14px;" onclick="createLease()">生成临时通行证</button>
+      <div id="leaseList"><div class="muted">暂无生效中的通行证</div></div>
+    </div>
+
+    <div id="paneMore" style="display:none;">
+      <div style="display:flex;gap:8px;margin-bottom:14px;">
+        <button class="btn" onclick="doCloudSync()" id="btnSync">端到端加密同步</button>
+        <button class="btn" onclick="window.open('/mobile','_blank')">打开移动端页面</button>
+      </div>
+      <div class="field">
+        <label>本地 MCP 服务接入参数</label>
+        <pre class="code-box" id="mcpSnippet"></pre>
+      </div>
+    </div>
+
+    <div style="margin-top:14px;display:flex;justify-content:flex-end;">
+      <button class="btn" onclick="document.getElementById('aiModal').style.display='none'">关闭</button>
+    </div>
+  </div>
+</div>
+
+<!-- 浏览器扩展安装弹窗 -->
+<div class="modal-mask" id="extModal">
+  <div class="modal-card" style="width:490px;">
+    <h2>安装浏览器扩展</h2>
+    <p class="muted" style="margin-bottom:12px;">支持 Chrome / Arc / Edge，安装后可自动填充密码并同步新登录账号。</p>
+    <div style="display:flex;gap:8px;margin-bottom:10px;">
+      <button class="btn primary" style="flex:1;justify-content:center;padding:10px;" onclick="oneClickOpenExtFolder()">打开扩展文件夹并复制路径</button>
+      <button class="btn" onclick="window.location.href='/api/extension/download'">下载 .zip</button>
+    </div>
+    <div id="extActionMsg" class="muted" style="color:var(--mint);margin-bottom:10px;min-height:18px;"></div>
+    <div class="lease-item" style="line-height:1.8;">
+      <div><b>1.</b> 浏览器地址栏打开 <code style="color:var(--accent);">chrome://extensions</code> <button class="btn sm" style="padding:2px 7px;" onclick="copyText('chrome://extensions','已复制地址')">复制</button></div>
+      <div><b>2.</b> 开启右上角 <b>「开发者模式」</b></div>
+      <div><b>3.</b> 将打开的 <b>extension 文件夹直接拖入窗口</b> 即可。</div>
+    </div>
+    <div style="margin-top:12px;display:flex;justify-content:flex-end;">
+      <button class="btn" onclick="document.getElementById('extModal').style.display='none'">关闭</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let appStatus = {};
+let fullData = { graph: { nodes: [], edges: [] }, blacklist: [], canUndoCount: 0, audit: {}, pendingFills: [], leases: [], aiConfig: {} };
+let currentView = 'cards';
+let activeCat = 'identity';
+let selectedId = null;
+let selectMode = false;
+let checkedIds = new Set();
+let cardPageLimit = 60;
+let graphPage = 0;
+const GRAPH_PAGE_SIZE = 28;
+let focusNodeId = null;
+let hoverNodeId = null;
+let tooltipHovered = false;
+let hideTooltipTimer = null;
+let blastSet = new Set();
+let layoutNodes = [];
+let draggingNode = null;
+let lastCleanPlan = null;
+let isBioPrompting = false;
+
+const CATEGORIES = [
+  { id: 'identity', color: '#0ea5e9', label: '主身份' },
+  { id: 'dev',      color: '#0d9488', label: '开发与云' },
+  { id: 'ai',       color: '#3b82f6', label: '效率工具' },
+  { id: 'work',     color: '#f59e0b', label: '工作后台' },
+  { id: 'social',   color: '#ec4899', label: '社交内容' },
+  { id: 'pay',      color: '#10b981', label: '金融消费' },
+  { id: 'other',    color: '#64748b', label: '其他网站' },
+];
+
+const AVATAR_COLORS = [
+  'linear-gradient(135deg,#0ea5e9,#0284c7)',
+  'linear-gradient(135deg,#14b8a6,#0d9488)',
+  'linear-gradient(135deg,#f97316,#ea580c)',
+  'linear-gradient(135deg,#3b82f6,#2563eb)',
+  'linear-gradient(135deg,#10b981,#059669)',
+  'linear-gradient(135deg,#f43f5e,#e11d48)',
+];
+
+function avatarStyle(title) {
+  let h = 0;
+  const s = String(title || 'K');
+  for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) >>> 0;
+  return AVATAR_COLORS[h % AVATAR_COLORS.length];
+}
+function avatarChar(title) {
+  const clean = String(title || 'K').replace(/^https?:\/\/(www\.)?/i, '').trim();
+  return (clean[0] || 'K').toUpperCase();
+}
+function escHtml(s) {
+  return String(s || '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
+function showToast(msg, withUndo = false) {
+  const el = document.getElementById('toastEl');
+  document.getElementById('toastText').textContent = msg;
+  document.getElementById('toastUndoBtn').style.display = withUndo ? 'inline-block' : 'none';
+  el.style.display = 'flex';
+  clearTimeout(el._t);
+  el._t = setTimeout(() => { el.style.display = 'none'; }, withUndo ? 5200 : 2000);
+}
+
+async function api(path, opts) {
+  const res = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opts));
+  const data = await res.json();
+  if (!res.ok) {
+    const err = new Error(data.error || '请求失败');
+    err.data = data;
+    err.status = res.status;
+    throw err;
+  }
+  return data;
+}
+
+function classifyNode(n) {
+  if (n.category) return n.category;
+  if (n.kind === 'identity') return 'identity';
+  if (n.kind === 'payment') return 'pay';
+  const hay = `${n.title || ''} ${n.domain || ''} ${n.notes || ''} ${(n.tags || []).join(' ')}`.toLowerCase();
+  if (n.kind === 'secret' || /openai|claude|chatgpt|cursor|deepseek|anthropic|midjourney|notion|figma|linear|coze|kimi|moonshot|gemini|ai\./i.test(hay)) return 'ai';
+  if (/github|gitlab|gitee|cloudflare|aliyun|aliyuncs|tencent|qcloud|aws|azure|vercel|netlify|supabase|docker|npm|pypi|heroku|railway|es-cn-|localhost|127\.0|192\.168|10\.\d|:\d{4}/.test(hay)) return 'dev';
+  if (/mp\.weixin|dingtalk|feishu|lark|jira|confluence|oa\.|erp|admin|console|portal|work\.weixin|qiye|jenkins|kibana|grafana|nacos|zentao|tapd|办公|后台|小游戏/.test(hay)) return 'work';
+  if (/weixin|wechat|weibo|zhihu|bilibili|douyin|xiaohongshu|twitter|x\.com|discord|telegram|reddit|youtube|instagram|facebook/.test(hay)) return 'social';
+  if (/taobao|tmall|jd\.com|alipay|meituan|pinduoduo|stripe|paypal|bank|icbc|cmb|ccb|boc|unionpay|amazon|apple\.com|icloud|订阅|支付/.test(hay)) return 'pay';
+  return 'other';
+}
+
+function getFilteredNodes() {
+  const q = (document.getElementById('filterInput').value || '').trim().toLowerCase();
+  const nodes = fullData.graph.nodes || [];
+  if (q) return nodes.filter((n) => `${n.title} ${n.identifierHint} ${n.domain} ${n.notes}`.toLowerCase().includes(q));
+  return nodes.filter((n) => classifyNode(n) === activeCat);
+}
+
+// ==================== 解锁与 Touch ID 全生命周期 ====================
+function renderSidebarBioButton() {
+  const textEl = document.getElementById('sidebarBioText');
+  if (!textEl) return;
+  textEl.textContent = (appStatus && appStatus.biometricAvailable)
+    ? '指纹解锁：已开启'
+    : '指纹解锁：仅密码';
+}
+
+async function boot() {
+  appStatus = await api('/api/status');
+  renderSidebarBioButton();
+  const savedSk = localStorage.getItem('kg_last_sk_hint');
+  if (savedSk && !document.getElementById('inpSecretKey').value) {
+    document.getElementById('inpSecretKey').value = savedSk;
+  }
+  if (appStatus.unlocked) {
+    document.getElementById('authOverlay').style.display = 'none';
+    await refreshAll();
+  } else if (appStatus.exists) {
+    document.getElementById('secretKeyField').style.display = 'block';
+    document.getElementById('demoSeedField').style.display = 'none';
+    document.getElementById('btnAuthSubmit').textContent = '解锁密码本';
+    if (appStatus.biometricAvailable) {
+      toggleManualUnlock(false);
+      setTimeout(() => unlockWithBiometric(), 80);
+    } else {
+      toggleManualUnlock(true);
+      setTimeout(() => document.getElementById('inpMaster').focus(), 80);
+    }
+  }
+}
+
+function toggleManualUnlock(showManual, customAlertMsg) {
+  document.getElementById('bioEnrollBox').style.display = 'none';
+  document.getElementById('bioUnlockBox').style.display = showManual ? 'none' : 'block';
+  document.getElementById('authForm').style.display = showManual ? 'block' : 'none';
+  document.getElementById('backToBioRow').style.display = (showManual && appStatus.biometricAvailable) ? 'block' : 'none';
+  if (customAlertMsg) {
+    document.getElementById('authErr').textContent = customAlertMsg;
+  }
+  document.getElementById('authDesc').textContent = showManual
+    ? '请输入总密码与恢复密钥解锁：'
+    : '已开启指纹解锁，验证 Touch ID 即可进入：';
+}
+
+async function unlockWithBiometric() {
+  if (isBioPrompting) return;
+  isBioPrompting = true;
+  const btn = document.getElementById('btnBioUnlock');
+  const errEl = document.getElementById('bioErr');
+  errEl.textContent = '';
+  btn.disabled = true;
+  const origHtml = btn.innerHTML;
+  btn.textContent = '正在验证 Touch ID 指纹…';
+  try {
+    await api('/api/vault/biometric-unlock', { method: 'POST', body: '{}' });
+    document.getElementById('authOverlay').style.display = 'none';
+    appStatus = await api('/api/status');
+    renderSidebarBioButton();
+    await refreshAll();
+  } catch (e) {
+    const d = e.data || {};
+    if (d.revoked) {
+      appStatus.biometricAvailable = false;
+      localStorage.removeItem('kg_prefer_pwd_only');
+      renderSidebarBioButton();
+      toggleManualUnlock(true, e.message);
+      setTimeout(() => document.getElementById('inpMaster').focus(), 60);
+    } else if (d.fallbackPassword) {
+      toggleManualUnlock(true);
+      setTimeout(() => document.getElementById('inpMaster').focus(), 60);
+    } else {
+      errEl.textContent = e.message;
+    }
+  } finally {
+    isBioPrompting = false;
+    btn.disabled = false;
+    btn.innerHTML = origHtml;
+  }
+}
+
+function showPostLoginEnrollOrEnter(canEnroll) {
+  const preferPwdOnly = localStorage.getItem('kg_prefer_pwd_only') === '1';
+  if (canEnroll && !appStatus.biometricAvailable && !preferPwdOnly) {
+    document.getElementById('authForm').style.display = 'none';
+    document.getElementById('initRecoveryBox').style.display = 'none';
+    document.getElementById('bioUnlockBox').style.display = 'none';
+    document.getElementById('bioEnrollBox').style.display = 'block';
+    document.getElementById('enrollBioErr').textContent = '';
+    document.getElementById('authDesc').textContent = '是否开启 Touch ID 指纹快捷解锁？';
+  } else {
+    enterUnlockedVault();
+  }
+}
+
+async function enrollBiometricNow() {
+  const btn = document.getElementById('btnEnrollBio');
+  const errEl = document.getElementById('enrollBioErr');
+  errEl.textContent = '';
+  btn.disabled = true;
+  const orig = btn.textContent;
+  btn.textContent = '请轻触 Touch ID 验证指纹…';
+  try {
+    await api('/api/vault/biometric-enroll', { method: 'POST', body: '{}' });
+    appStatus.biometricAvailable = true;
+    localStorage.removeItem('kg_prefer_pwd_only');
+    renderSidebarBioButton();
+    showToast('指纹已绑定，以后默认刷指纹直接进入');
+    await enterUnlockedVault();
+  } catch (e) {
+    errEl.textContent = e.message;
+  } finally {
+    btn.disabled = false;
+    btn.textContent = orig;
+  }
+}
+
+async function skipBiometricEnroll(rememberPwdOnly) {
+  if (rememberPwdOnly) {
+    localStorage.setItem('kg_prefer_pwd_only', '1');
+    showToast('已设为坚持使用总密码解锁');
+  }
+  await enterUnlockedVault();
+}
+
+async function enterUnlockedVault() {
+  document.getElementById('authOverlay').style.display = 'none';
+  appStatus = await api('/api/status');
+  renderSidebarBioButton();
+  await refreshAll();
+}
+
+async function toggleSidebarBiometric() {
+  appStatus = await api('/api/status');
+  if (appStatus.biometricAvailable) {
+    if (!confirm('确定关闭指纹快捷解锁吗？关闭后每次打开将使用总密码验证。')) return;
+    await api('/api/vault/biometric-disable', { method: 'POST', body: '{}' });
+    localStorage.setItem('kg_prefer_pwd_only', '1');
+    appStatus.biometricAvailable = false;
+    renderSidebarBioButton();
+    showToast('已关闭指纹解锁，后续使用总密码验证');
+  } else {
+    if (!appStatus.canEnrollBiometric) {
+      showToast('请先锁定并用总密码重新登录一次以验证绑定指纹');
+      return;
+    }
+    try {
+      await api('/api/vault/biometric-enroll', { method: 'POST', body: '{}' });
+      localStorage.removeItem('kg_prefer_pwd_only');
+      appStatus.biometricAvailable = true;
+      renderSidebarBioButton();
+      showToast('Touch ID 指纹解锁已开启');
+    } catch (e) {
+      showToast(e.message);
+    }
+  }
+}
+
+async function submitAuth() {
+  const mp = document.getElementById('inpMaster').value;
+  const sk = document.getElementById('inpSecretKey').value.trim();
+  document.getElementById('authErr').textContent = '';
+  try {
+    if (!appStatus.exists) {
+      const r = await api('/api/vault/init', { method: 'POST', body: JSON.stringify({ masterPassword: mp, seedDemo: document.getElementById('chkDemo').checked }) });
+      appStatus.exists = true;
+      appStatus.canEnrollBiometric = !!r.canEnrollBiometric;
+      document.getElementById('authForm').style.display = 'none';
+      document.getElementById('initRecoveryBox').style.display = 'block';
+      document.getElementById('newSecretKeyText').textContent = r.secretKey;
+      localStorage.setItem('kg_last_sk_hint', r.secretKey);
+    } else {
+      const r = await api('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ masterPassword: mp, secretKey: sk }) });
+      if (sk) localStorage.setItem('kg_last_sk_hint', sk);
+      appStatus.biometricAvailable = !!r.biometricAvailable;
+      appStatus.canEnrollBiometric = !!r.canEnrollBiometric;
+      showPostLoginEnrollOrEnter(!!r.canEnrollBiometric);
+    }
+  } catch (e) {
+    document.getElementById('authErr').textContent = '验证未通过：' + e.message;
+  }
+}
+
+async function finishInit() {
+  showPostLoginEnrollOrEnter(!!appStatus.canEnrollBiometric);
+}
+
+async function lockVault() {
+  await api('/api/vault/lock', { method: 'POST' });
+  location.reload();
+}
+
+// ==================== 数据刷新、列表、单删/多选批删与黑名单 ====================
+async function refreshAll() {
+  fullData = await api('/api/graph');
+  const { nodes, edges } = fullData.graph;
+  const blCount = (fullData.blacklist || []).length;
+  document.getElementById('statsLine').textContent = `共 ${nodes.length} 项 · ${edges.length} 条关联 · 健康度 ${fullData.audit.healthScore}`;
+  document.getElementById('blacklistCountPill').textContent = String(blCount);
+
+  const badge = document.getElementById('aiStateBadge');
+  badge.textContent = (fullData.aiConfig && fullData.aiConfig.enabled && fullData.aiConfig.hasKey)
+    ? `设置（已连 ${fullData.aiConfig.model || fullData.aiConfig.provider}）`
+    : '设置与扩展';
+
+  // 移除已被删除的勾选 ID
+  const aliveSet = new Set(nodes.map((n) => n.id));
+  if (lookupState) {
+    lookupState.matches = lookupState.matches.filter((m) => aliveSet.has(m.id));
+    renderLookupPanel();
+  }
+  for (const cid of Array.from(checkedIds)) {
+    if (!aliveSet.has(cid)) checkedIds.delete(cid);
+  }
+  updateBatchBar();
+
+  renderAlertBar();
+  renderSidebarCats();
+  renderAccountList();
+  if (selectedId && aliveSet.has(selectedId)) {
+    renderDetailPane(selectedId);
+  } else if (!nodes.length) {
+    selectedId = null;
+    document.getElementById('detailPane').innerHTML = '<div class="detail-empty"><div style="font-size:15px;font-weight:600;color:var(--text-2);margin-bottom:4px;">当前分组暂无记录</div><div>可在左侧切换其他分组，或前往「添加与导入」补充账号。</div></div>';
+  }
+  syncLayoutNodes();
+  renderGraph();
+  renderLeases();
+}
+
+function renderSidebarCats() {
+  const nodes = fullData.graph.nodes || [];
+  const counts = {};
+  for (const c of CATEGORIES) counts[c.id] = 0;
+  for (const n of nodes) counts[classifyNode(n)]++;
+  if (counts[activeCat] === 0) {
+    const first = CATEGORIES.find((c) => counts[c.id] > 0);
+    if (first) activeCat = first.id;
+  }
+  document.getElementById('catSidebar').innerHTML = CATEGORIES.map((c) => `
+    <button class="nav-item ${currentView !== 'ingest' && activeCat === c.id ? 'active' : ''}" onclick="selectCategory('${c.id}')">
+      <span class="nav-left">
+        <span class="cat-dot" style="background:${c.color};"></span>
+        <span>${c.label}</span>
+      </span>
+      <span class="cnt-pill">${counts[c.id] || 0}</span>
+    </button>
+  `).join('');
+}
+
+function selectCategory(catId) {
+  hideAnswerBox();
+  activeCat = catId;
+  focusNodeId = null;
+  cardPageLimit = 60;
+  graphPage = 0;
+  checkedIds.clear();
+  updateBatchBar();
+  document.getElementById('filterInput').value = '';
+  document.getElementById('btnClearSearch').style.display = 'none';
+  document.getElementById('btnExitFocus').style.display = 'none';
+  if (currentView === 'ingest') switchView('cards');
+  renderSidebarCats();
+  renderAccountList();
+  syncLayoutNodes();
+  renderGraph();
+}
+
+function toggleSelectMode() {
+  selectMode = !selectMode;
+  checkedIds.clear();
+  const btn = document.getElementById('btnToggleSelect');
+  btn.textContent = selectMode ? '完成' : '多选';
+  btn.classList.toggle('primary', selectMode);
+  updateBatchBar();
+  renderAccountList();
+}
+
+function updateBatchBar() {
+  const bar = document.getElementById('batchBar');
+  bar.style.display = selectMode ? 'flex' : 'none';
+  document.getElementById('selectedCountText').textContent = `已选 ${checkedIds.size} 项`;
+  const allChk = document.getElementById('chkSelectAllPage');
+  if (allChk && checkedIds.size === 0) allChk.checked = false;
+}
+
+function toggleRowCheck(id, checked) {
+  if (checked) checkedIds.add(id);
+  else checkedIds.delete(id);
+  updateBatchBar();
+}
+
+function toggleSelectAllVisible(checked) {
+  const visible = getFilteredNodes().slice(0, cardPageLimit);
+  for (const n of visible) {
+    if (checked) checkedIds.add(n.id);
+    else checkedIds.delete(n.id);
+  }
+  updateBatchBar();
+  renderAccountList();
+}
+
+function renderAccountList() {
+  const filtered = getFilteredNodes();
+  const visible = filtered.slice(0, cardPageLimit);
+  const q = (document.getElementById('filterInput').value || '').trim();
+  const catObj = CATEGORIES.find((c) => c.id === activeCat);
+  document.getElementById('listTitle').textContent = q ? `搜索 “${q}”` : (catObj ? catObj.label : '全部');
+  document.getElementById('listCount').textContent = `${filtered.length} 项`;
+
+  const box = document.getElementById('accountList');
+  if (!visible.length) {
+    box.innerHTML = '<div class="muted" style="padding:26px 14px;text-align:center;">暂无匹配的账号记录</div>';
+    return;
+  }
+
+  let html = visible.map((n) => `
+    <div class="acc-row ${selectedId === n.id ? 'selected' : ''} ${blastSet.has(n.id) ? 'blast' : ''}" onclick="onRowClick('${n.id}', event)">
+      ${selectMode ? `<input type="checkbox" class="row-check" ${checkedIds.has(n.id) ? 'checked' : ''} onclick="event.stopPropagation();toggleRowCheck('${n.id}', this.checked)" />` : ''}
+      <div class="monogram" style="background:${avatarStyle(n.title)};">${escHtml(avatarChar(n.title))}</div>
+      <div class="row-meta">
+        <div class="row-title">${escHtml(n.title)}</div>
+        <div class="row-sub">${escHtml(n.identifierHint || n.domain || n.kind)}</div>
+      </div>
+      <div class="row-actions">
+        ${n.hasSecret ? `<button class="icon-btn" onclick="event.stopPropagation();quickCopyPassword('${n.id}')" title="复制密码"><svg class="ico sm" viewBox="0 0 24 24"><rect width="14" height="14" x="8" y="8" rx="2"/><path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2"/></svg></button>` : ''}
+        <button class="icon-btn del" onclick="event.stopPropagation();deleteSingleNode('${n.id}', false)" title="删除此条"><svg class="ico sm" viewBox="0 0 24 24"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="m19 6-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/></svg></button>
+      </div>
+    </div>
+  `).join('');
+
+  if (filtered.length > visible.length) {
+    html += `<button class="btn sm" style="margin:6px auto;justify-content:center;" onclick="cardPageLimit+=60;renderAccountList();">加载更多（剩余 ${filtered.length - visible.length} 项）</button>`;
+  }
+  box.innerHTML = html;
+
+  if (!selectedId || !visible.some((x) => x.id === selectedId)) {
+    selectedId = visible[0].id;
+    renderDetailPane(selectedId);
+    const firstEl = box.querySelector('.acc-row');
+    if (firstEl) firstEl.classList.add('selected');
+  }
+}
+
+function onRowClick(id) {
+  if (selectMode) {
+    if (checkedIds.has(id)) checkedIds.delete(id);
+    else checkedIds.add(id);
+    updateBatchBar();
+  }
+  selectedId = id;
+  renderAccountList();
+  renderDetailPane(id);
+}
+
+// 统一复制：桌面壳原生剪贴板 → 浏览器 Clipboard API → execCommand → 本机服务 pbcopy，层层兜底，避免权限报错
+async function copyToClipboard(text) {
+  const val = String(text == null ? '' : text);
+  if (!val) return false;
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphCopy) {
+      window.webkit.messageHandlers.keygraphCopy.postMessage(val);
+      return true;
+    }
+  } catch (e) {}
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(val);
+      return true;
+    }
+  } catch (e) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = val;
+    ta.style.cssText = 'position:fixed;top:-1000px;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    document.body.removeChild(ta);
+    if (ok) return true;
+  } catch (e) {}
+  try {
+    const r = await api('/api/clipboard', { method: 'POST', body: JSON.stringify({ text: val }) });
+    return !!r.copied;
+  } catch (e) {}
+  return false;
+}
+
+async function quickCopyPassword(id) {
+  try {
+    const r = await api('/api/reveal/' + id, { method: 'POST' });
+    const sec = r.secret || {};
+    const val = sec.password || sec.apiKey || sec.username || '';
+    const ok = await copyToClipboard(val);
+    showToast(ok ? '密码已复制到剪贴板' : '复制失败，请点「显示」后手动复制');
+  } catch (e) {
+    showToast('复制失败：' + e.message);
+  }
+}
+
+// 单条即删 / 删并拉黑网址（底部弹出「撤销删除」可随时后悔恢复）
+async function deleteSingleNode(id, andBlock) {
+  const node = (fullData.graph.nodes || []).find((x) => x.id === id);
+  if (!node) return;
+  const blockTarget = (node.domain || node.title || '').trim();
+  if (andBlock && blockTarget) {
+    if (!confirm(`确定删除「${node.title}」并将网址「${blockTarget}」加入黑名单吗？\n加入后，该网址下的现有记录会一并清理，且以后不再导入。`)) return;
+  }
+  const r = await api('/api/nodes/delete', {
+    method: 'POST',
+    body: JSON.stringify({
+      nodeIds: [id],
+      addToBlacklist: !!(andBlock && blockTarget),
+      patterns: andBlock && blockTarget ? [blockTarget] : [],
+      note: '浏览详情时拉黑',
+    }),
+  });
+  if (selectedId === id) selectedId = null;
+  document.getElementById('graphTooltip').style.display = 'none';
+  await refreshAll();
+  showToast(
+    andBlock ? `已删除并将「${blockTarget}」加入黑名单（共清理 ${r.deletedCount} 条）` : `已删除「${node.title}」`,
+    true
+  );
+}
+
+// 多选批量删除 / 批量删并拉黑网址
+async function deleteSelectedNodes(andBlock) {
+  const ids = Array.from(checkedIds);
+  if (!ids.length) { showToast('请先勾选要处理的条目'); return; }
+  const nodeMap = new Map((fullData.graph.nodes || []).map((n) => [n.id, n]));
+  const patterns = [];
+  if (andBlock) {
+    for (const id of ids) {
+      const n = nodeMap.get(id);
+      if (n && (n.domain || n.title)) patterns.push(n.domain || n.title);
+    }
+    if (!confirm(`确定删除所选 ${ids.length} 项，并将对应的网址加入黑名单吗？以后这些网址都不会再被导入。`)) return;
+  }
+  const r = await api('/api/nodes/delete', {
+    method: 'POST',
+    body: JSON.stringify({
+      nodeIds: ids,
+      addToBlacklist: !!andBlock,
+      patterns,
+      note: '多选批量拉黑',
+    }),
+  });
+  checkedIds.clear();
+  selectedId = null;
+  await refreshAll();
+  showToast(
+    andBlock ? `已删除并拉黑对应网址（共清理 ${r.deletedCount} 条）` : `已批量删除 ${r.deletedCount} 条记录`,
+    true
+  );
+}
+
+async function undoRecentDelete() {
+  try {
+    const r = await api('/api/ai/clean/undo', { method: 'POST' });
+    document.getElementById('toastEl').style.display = 'none';
+    await refreshAll();
+    showToast(`已恢复刚才删除的 ${r.out.restored} 条记录`);
+  } catch (e) {
+    showToast(e.message);
+  }
+}
+
+function renderDetailPane(id) {
+  const pane = document.getElementById('detailPane');
+  const { nodes, edges } = fullData.graph;
+  const n = nodes.find((x) => x.id === id);
+  if (!n) return;
+  const nodeMap = new Map(nodes.map((x) => [x.id, x]));
+  const rels = edges.filter((e) => e.srcId === id || e.dstId === id);
+  const blockAddr = n.domain || (n.kind === 'account' ? n.title : '');
+
+  const relHtml = rels.length
+    ? rels.map((e) => {
+        const other = nodeMap.get(e.srcId === id ? e.dstId : e.srcId);
+        return other ? `<span class="rel-chip" onclick="jumpToNode('${other.id}')">${escHtml(e.label)} · <b>${escHtml(other.title)}</b></span>` : '';
+      }).join('')
+    : '<span class="muted">暂无关联信息（可在「添加与导入」补充绑定邮箱或手机号）</span>';
+
+  pane.innerHTML = `
+    <div class="detail-head">
+      <div class="detail-head-left">
+        <div class="monogram lg" style="background:${avatarStyle(n.title)};">${escHtml(avatarChar(n.title))}</div>
+        <div style="min-width:0;">
+          <div class="detail-title">${escHtml(n.title)}</div>
+          <div class="detail-sub">${escHtml(n.domain || n.identifierHint || n.kind)}</div>
+        </div>
+      </div>
+      <div style="display:flex;gap:6px;flex-shrink:0;">
+        <span class="tag ${n.hasPhone ? 'ok' : 'warn'}">${n.hasPhone ? '已绑手机' : '未记录手机'}</span>
+        ${n.has2FA || n.hasTotp ? '<span class="tag ok">已开 2FA</span>' : ''}
+      </div>
+    </div>
+
+    <div class="cred-card">
+      <div class="cred-row">
+        <span class="cred-lbl">登录账号</span>
+        <span class="cred-val" id="detUser_${n.id}">${escHtml(n.identifierHint || '-')}</span>
+        ${n.hasSecret ? `<button class="btn sm" onclick="copyField('${n.id}','username')">复制账号</button>` : ''}
+      </div>
+      <div class="cred-row">
+        <span class="cred-lbl">密码 / 密钥</span>
+        <span class="cred-val" id="detPass_${n.id}">••••••••••••</span>
+        <div style="display:flex;gap:6px;">
+          ${n.hasSecret ? `<button class="btn sm" onclick="revealDetail('${n.id}')">显示</button><button class="btn primary sm" onclick="quickCopyPassword('${n.id}')">复制密码</button>` : '<span class="muted">未保存密码</span>'}
+        </div>
+      </div>
+      ${n.hasTotp ? `<div class="cred-row"><span class="cred-lbl">动态验证码</span><span class="cred-val" id="detTotp_${n.id}" style="color:var(--mint);">点击生成 6 位验证码</span><button class="btn success sm" onclick="showDetailTotp('${n.id}')">获取验证码</button></div>` : ''}
+      ${n.notes ? `<div class="cred-row"><span class="cred-lbl">备注</span><span class="cred-val" style="font-family:inherit;color:var(--text-2);font-size:13px;">${escHtml(n.notes)}</span></div>` : ''}
+    </div>
+
+    <div>
+      <div class="side-section-label" style="padding-left:0;">关联账号与身份（${rels.length}）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:4px;">${relHtml}</div>
+    </div>
+
+    <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:14px;border-top:1px solid var(--border);">
+      <button class="btn" onclick="focusInGraph('${n.id}')">在关联图中查看</button>
+      <button class="btn" onclick="runBlast('${n.id}')">换号影响分析</button>
+      ${n.domain ? `<button class="btn success" onclick="requestFill('${n.id}','https://${escHtml(n.domain)}/login')">网页自动填充</button>` : ''}
+      <div style="margin-left:auto;display:flex;gap:6px;">
+        ${blockAddr ? `<button class="btn danger" onclick="deleteSingleNode('${n.id}', true)" title="删除此账号并将 ${escHtml(blockAddr)} 加入黑名单，以后永不导入">删除并拉黑网址</button>` : ''}
+        <button class="btn danger" onclick="deleteSingleNode('${n.id}', false)">删除</button>
+      </div>
+    </div>
+  `;
+}
+
+function jumpToNode(id) {
+  const n = fullData.graph.nodes.find((x) => x.id === id);
+  if (!n) return;
+  activeCat = classifyNode(n);
+  selectedId = id;
+  renderSidebarCats();
+  renderAccountList();
+  renderDetailPane(id);
+}
+
+async function revealDetail(id) {
+  const r = await api('/api/reveal/' + id, { method: 'POST' });
+  const sec = r.secret || {};
+  const uEl = document.getElementById('detUser_' + id);
+  const pEl = document.getElementById('detPass_' + id);
+  if (uEl && sec.username) uEl.textContent = sec.username;
+  if (pEl) {
+    const mainVal = sec.password || sec.apiKey || '(空)';
+    const histTip = sec.passwordHistory && sec.passwordHistory.length ? `\n（另有 ${sec.passwordHistory.length} 个旧密码已归档）` : '';
+    pEl.textContent = mainVal + histTip;
+  }
+}
+
+async function copyField(id, field) {
+  const r = await api('/api/reveal/' + id, { method: 'POST' });
+  const val = (r.secret && r.secret[field]) || '';
+  const ok = await copyToClipboard(val);
+  showToast(ok ? '账号已复制到剪贴板' : '复制失败，请手动复制');
+}
+
+async function showDetailTotp(id) {
+  const r = await api('/api/totp/' + id);
+  const el = document.getElementById('detTotp_' + id);
+  if (el) el.textContent = `${r.totp.code}（剩余 ${r.totp.remainingSec} 秒有效）`;
+}
+
+// ==================== 屏蔽网址黑名单管理 ====================
+async function openBlacklistModal() {
+  document.getElementById('blacklistMsg').textContent = '';
+  document.getElementById('blacklistModal').style.display = 'flex';
+  await refreshBlacklistUI();
+}
+
+async function refreshBlacklistUI() {
+  const r = await api('/api/blacklist');
+  fullData.blacklist = r.blacklist || [];
+  document.getElementById('blacklistCountPill').textContent = String(fullData.blacklist.length);
+  const box = document.getElementById('blacklistItems');
+  if (!fullData.blacklist.length) {
+    box.innerHTML = '<div class="lease-item muted" style="text-align:center;padding:22px;">当前黑名单为空。可在上方添加不需要记录的内网地址、测试端口或无关域名。</div>';
+    return;
+  }
+  box.innerHTML = fullData.blacklist.map((item) => {
+    const dt = item.createdAt ? new Date(item.createdAt).toLocaleDateString() : '';
+    return `<div class="lease-item" style="display:flex;justify-content:space-between;align-items:center;gap:10px;">
+      <div>
+        <b style="font-family:ui-monospace,monospace;color:var(--text);">${escHtml(item.pattern)}</b>
+        <span class="muted" style="margin-left:8px;">${escHtml(item.note || '')} ${dt}</span>
+      </div>
+      <button class="btn sm" onclick="removeBlacklistItem('${escHtml(item.pattern).replace(/'/g, "\\'")}')">移出黑名单</button>
+    </div>`;
+  }).join('');
+}
+
+async function submitAddBlacklist() {
+  const raw = document.getElementById('inpBlockPattern').value.trim();
+  if (!raw) return;
+  await addPatternsToBlacklist([raw]);
+  document.getElementById('inpBlockPattern').value = '';
+}
+
+async function quickAddBlock(pat) {
+  await addPatternsToBlacklist([pat]);
+}
+
+async function addPatternsToBlacklist(patterns) {
+  const purgeExisting = document.getElementById('chkPurgeExisting').checked;
+  const r = await api('/api/blacklist', {
+    method: 'POST',
+    body: JSON.stringify({ patterns, purgeExisting, note: '手动屏蔽' }),
+  });
+  const purged = r.out.purgedCount || 0;
+  document.getElementById('blacklistMsg').textContent = purged > 0
+    ? `已加入黑名单，并同步清理了密码本中已有的 ${purged} 条匹配记录。`
+    : '已加入黑名单，后续导入与插件采集将自动跳过该地址。';
+  await refreshBlacklistUI();
+  await refreshAll();
+}
+
+async function removeBlacklistItem(pattern) {
+  await api('/api/blacklist/remove', { method: 'POST', body: JSON.stringify({ pattern }) });
+  document.getElementById('blacklistMsg').textContent = `已将「${pattern}」移出黑名单。`;
+  await refreshBlacklistUI();
+  await refreshAll();
+}
+
+// ==================== 搜索 / 录入 / 视图切换 ====================
+function hideAnswerBox() {
+  const b = document.getElementById('answerBox');
+  if (b) b.style.display = 'none';
+}
+
+function switchView(v) {
+  currentView = v;
+  hideAnswerBox();
+  document.getElementById('navSearch').classList.toggle('active', v === 'cards');
+  document.getElementById('navIngest').classList.toggle('active', v === 'ingest');
+  document.getElementById('navGraph').classList.toggle('active', v === 'graph');
+
+  const isIngest = v === 'ingest';
+  document.getElementById('ingestPage').style.display = isIngest ? 'block' : 'none';
+  document.getElementById('searchHero').style.display = isIngest ? 'none' : 'block';
+  document.getElementById('vaultSplit').style.display = v === 'cards' ? 'grid' : 'none';
+  document.getElementById('graphStage').style.display = v === 'graph' ? 'block' : 'none';
+  renderSidebarCats();
+  if (v === 'graph') resizeCanvas();
+}
+
+function onSearchInput() {
+  const val = document.getElementById('filterInput').value;
+  document.getElementById('btnClearSearch').style.display = val ? 'inline-flex' : 'none';
+  cardPageLimit = 60; graphPage = 0;
+  renderAccountList();
+  syncLayoutNodes();
+  renderGraph();
+}
+function clearSearchInput() { document.getElementById('filterInput').value = ''; onSearchInput(); }
+
+async function runIngest() {
+  const text = document.getElementById('ingestInput').value.trim();
+  if (!text) return;
+  const box = document.getElementById('ingestResultBox');
+  box.style.display = 'block';
+  box.textContent = '正在识别并保存…';
+  try {
+    const r = await api('/api/smart/command', { method: 'POST', body: JSON.stringify({ text, mode: 'ingest' }) });
+    box.textContent = String(r.result.answer || '').trim();
+    document.getElementById('ingestInput').value = '';
+    await refreshAll();
+  } catch (e) { box.textContent = '保存失败：' + e.message; }
+}
+
+function startVoice() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  const box = document.getElementById('ingestResultBox');
+  if (!SR) { box.style.display = 'block'; box.textContent = '可使用系统听写快捷键输入语音内容。'; return; }
+  const rec = new SR(); rec.lang = 'zh-CN';
+  rec.onresult = (e) => {
+    document.getElementById('ingestInput').value = e.results[0][0].transcript;
+    runIngest();
+  };
+  rec.start();
+  box.style.display = 'block'; box.textContent = '正在听取语音输入…';
+}
+
+window.addEventListener('keydown', (e) => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+    e.preventDefault();
+    if (currentView === 'ingest') switchView('cards');
+    const inp = document.getElementById('filterInput');
+    inp.focus(); inp.select();
+  }
+});
+
+// ==================== 换号影响 / 填充审批 ====================
+function renderAlertBar() {
+  const fills = fullData.pendingFills || [];
+  const bar = document.getElementById('alertBar');
+  if (!fills.length) { bar.style.display = 'none'; return; }
+  const f = fills[0];
+  bar.style.display = 'flex';
+  document.getElementById('alertText').textContent = `${f.agentId} 请求填充登录「${f.title}」(${f.targetUrl})`;
+  document.getElementById('btnApproveTop').onclick = async () => { await api('/api/bridge/resolve/' + f.id, { method: 'POST', body: JSON.stringify({ approve: true }) }); await refreshAll(); };
+  document.getElementById('btnDenyTop').onclick = async () => { await api('/api/bridge/resolve/' + f.id, { method: 'POST', body: JSON.stringify({ approve: false }) }); await refreshAll(); };
+}
+
+async function runBlast(id) {
+  const r = await api('/api/blast/' + id);
+  blastSet = new Set([id, ...(r.result.impacted || []).map(x => x.id)]);
+  document.getElementById('btnClearBlast').style.display = 'inline-flex';
+  showToast('若变更「' + r.result.root.title + '」，将影响 ' + r.result.impactedCount + ' 个关联账号（已红色标出）');
+  renderAccountList(); renderGraph();
+}
+function clearBlast() { blastSet.clear(); document.getElementById('btnClearBlast').style.display = 'none'; renderAccountList(); renderGraph(); }
+async function requestFill(nodeId, targetUrl) { await api('/api/bridge/request', { method: 'POST', body: JSON.stringify({ agentId: '桌面端自动填充', nodeId, targetUrl }) }); await refreshAll(); }
+
+// ==================== 设置 / 通行证 / 浏览器导入 / 批量清理 ====================
+function openAiModal(tab) {
+  const cfg = fullData.aiConfig || {};
+  document.getElementById('aiProvider').value = cfg.provider || 'deepseek';
+  document.getElementById('aiBaseUrl').value = cfg.baseUrl || 'https://api.deepseek.com/v1';
+  document.getElementById('aiModel').value = cfg.model || 'deepseek-chat';
+  document.getElementById('aiKey').value = cfg.apiKey || '';
+  document.getElementById('aiEnabled').checked = !!cfg.enabled;
+  document.getElementById('aiSaveMsg').textContent = '';
+  document.getElementById('mcpSnippet').textContent = JSON.stringify({
+    mcpServers: {
+      keygraph: {
+        command: 'node',
+        args: [(appStatus.mcpCommand || '').replace(/^node\s+/, '')],
+        env: {
+          KEYGRAPH_VAULT_PATH: appStatus.vaultPath,
+          KEYGRAPH_MASTER_PASSWORD: '<你的总密码>',
+          KEYGRAPH_SECRET_KEY: localStorage.getItem('kg_last_sk_hint') || '<你的恢复密钥>',
+        },
+      },
+    },
+  }, null, 2);
+  switchModalTab(tab || 'ai');
+  document.getElementById('aiModal').style.display = 'flex';
+}
+function switchModalTab(tab) {
+  ['ai', 'lease', 'more'].forEach((t) => {
+    document.getElementById('pane' + t[0].toUpperCase() + t.slice(1)).style.display = t === tab ? 'block' : 'none';
+    document.getElementById('tab' + t[0].toUpperCase() + t.slice(1)).classList.toggle('primary', t === tab);
+  });
+}
+function applyProviderPreset() {
+  const p = document.getElementById('aiProvider').value;
+  const presets = { deepseek: ['https://api.deepseek.com/v1', 'deepseek-chat'], openai: ['https://api.openai.com/v1', 'gpt-4o-mini'], qwen: ['https://dashscope.aliyuncs.com/compatible-mode/v1', 'qwen-plus'], ollama: ['http://127.0.0.1:11434/v1', 'qwen2.5:7b'] };
+  if (presets[p]) { document.getElementById('aiBaseUrl').value = presets[p][0]; document.getElementById('aiModel').value = presets[p][1]; }
+}
+async function saveAiConfig() {
+  await api('/api/ai/config', { method: 'POST', body: JSON.stringify({ provider: document.getElementById('aiProvider').value, baseUrl: document.getElementById('aiBaseUrl').value, model: document.getElementById('aiModel').value, apiKey: document.getElementById('aiKey').value, enabled: document.getElementById('aiEnabled').checked }) });
+  document.getElementById('aiSaveMsg').textContent = '设置已保存';
+  await refreshAll();
+}
+async function createLease() {
+  await api('/api/leases', { method: 'POST', body: JSON.stringify({ agentName: document.getElementById('leaseAgent').value, scope: document.getElementById('leaseScope').value, durationMinutes: Number(document.getElementById('leaseMins').value) || 15, maxUses: Number(document.getElementById('leaseUses').value) || 3 }) });
+  await refreshAll();
+}
+async function revokeLease(id) { await api(`/api/leases/${id}/revoke`, { method: 'POST' }); await refreshAll(); }
+function renderLeases() {
+  const list = fullData.leases || [];
+  const box = document.getElementById('leaseList');
+  if (!list.length) { box.innerHTML = '<div class="muted">暂无生效中的通行证</div>'; return; }
+  box.innerHTML = list.map(l => {
+    const alive = l.status === 'active';
+    const scopeName = l.scope === 'secret_lease' ? '读取凭证' : (l.scope === 'blind_fill' ? '仅网页填充' : '仅查关联');
+    return `<div class="lease-item">
+      <div style="display:flex;justify-content:space-between;align-items:center;">
+        <b>${escHtml(l.agentName)} · ${scopeName}</b>
+        <span class="tag ${alive ? 'ok' : 'warn'}">${alive ? `剩 ${l.remainingUses}/${l.maxUses} 次 · ${l.remainingMinutes} 分钟` : l.status}</span>
+      </div>
+      <div class="muted" style="margin:4px 0;font-family:monospace;">${escHtml(l.token)}</div>
+      ${alive ? `<button class="btn danger sm" onclick="revokeLease('${l.id}')">收回权限</button>` : ''}
+    </div>`;
+  }).join('');
+}
+async function doCloudSync() {
+  const btn = document.getElementById('btnSync'); btn.textContent = '同步中…';
+  try { const r = await api('/api/sync', { method: 'POST', body: JSON.stringify({}) }); btn.textContent = `已同步 (${r.result.totalNodes})`; await refreshAll(); }
+  catch (e) { btn.textContent = '同步服务未连接'; }
+  setTimeout(() => { btn.textContent = '端到端加密同步'; }, 2400);
+}
+
+function openExtModal() { document.getElementById('extActionMsg').textContent = ''; document.getElementById('extModal').style.display = 'flex'; }
+async function oneClickOpenExtFolder() {
+  const r = await api('/api/extension/open-folder', { method: 'POST' });
+  document.getElementById('extActionMsg').textContent = r.copied ? '已打开文件夹并复制路径，直接拖入 chrome://extensions 即可。' : '已打开扩展文件夹。';
+}
+async function copyText(txt, tip) { const ok = await copyToClipboard(txt); document.getElementById('extActionMsg').textContent = ok ? tip : '复制失败，请手动复制'; }
+
+async function openCleanerModal() { document.getElementById('cleanMsg').textContent = ''; document.getElementById('cleanerModal').style.display = 'flex'; await runCleanScan(); }
+async function runCleanScan() {
+  const instruction = document.getElementById('cleanInstruction').value.trim();
+  const box = document.getElementById('cleanBuckets');
+  box.innerHTML = '<div class="muted" style="padding:12px;">正在扫描整理建议…</div>';
+  try {
+    const r = await api('/api/ai/clean/scan', { method: 'POST', body: JSON.stringify({ instruction }) });
+    lastCleanPlan = r.plan; updateUndoBtn(r.canUndoCount || 0); renderCleanBuckets(r.plan);
+  } catch (e) { box.innerHTML = '<div class="muted" style="color:var(--danger);">扫描失败：' + e.message + '</div>'; }
+}
+function updateUndoBtn(cnt) { const btn = document.getElementById('btnUndoClean'); btn.style.display = cnt > 0 ? 'inline-flex' : 'none'; btn.textContent = `撤销删除 (${cnt})`; }
+function renderCleanBuckets(plan) {
+  const box = document.getElementById('cleanBuckets');
+  if (!plan || !plan.buckets || !plan.buckets.length) { box.innerHTML = '<div class="lease-item" style="color:var(--mint);">当前密码本很整洁，未发现异常冗余条目。</div>'; return; }
+  box.innerHTML = plan.buckets.map((b) => {
+    const cleanTitle = String(b.title || '').replace(/^[^\w\u4e00-\u9fa5]+/, '');
+    const preview = b.items.slice(0, 16).map((it) => `<div style="display:flex;align-items:center;gap:8px;padding:5px 6px;border-bottom:1px solid var(--border);font-size:12px;"><b>${escHtml(it.title)}</b><span class="muted">${escHtml(it.domain || it.identifierHint || '')}</span><span class="tag warn" style="margin-left:auto;">${escHtml(it.reason)}</span></div>`).join('');
+    return `<div class="lease-item" style="padding:12px;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;flex-wrap:wrap;gap:6px;">
+        <b style="font-size:13.5px;">${escHtml(cleanTitle)} <span class="tag">${b.items.length} 项</span></b>
+        <div style="display:flex;gap:6px;align-items:center;">
+          <select id="catSel_${b.id}" style="background:#fff;color:var(--text);border:1px solid var(--border);border-radius:8px;padding:4px 8px;font-size:11.5px;">
+            <option value="work">移至：工作后台</option><option value="dev">移至：开发与云</option><option value="ai">移至：效率工具</option><option value="social">移至：社交内容</option><option value="pay">移至：金融消费</option><option value="other">移至：其他网站</option>
+          </select>
+          <button class="btn sm" onclick="applyBucketAction('${b.id}','categorize')">调整分组</button>
+          <button class="btn danger sm" onclick="applyBucketAction('${b.id}','delete')">整组删除</button>
+          <button class="btn danger sm" onclick="applyBucketAction('${b.id}','blacklist')">删并拉黑网址</button>
+        </div>
+      </div>
+      <div class="muted" style="margin-bottom:6px;">${escHtml(b.desc)}</div>
+      <div style="max-height:150px;overflow-y:auto;background:#fff;border:1px solid var(--border);border-radius:8px;padding:4px 6px;">${preview}${b.items.length > 16 ? `<div class="muted" style="padding:6px;">… 另有 ${b.items.length - 16} 项</div>` : ''}</div>
+    </div>`;
+  }).join('');
+}
+async function applyBucketAction(bucketId, action) {
+  const bucket = lastCleanPlan && lastCleanPlan.buckets.find((b) => b.id === bucketId);
+  if (!bucket) return;
+  const ids = bucket.items.map((x) => x.id);
+  if (action === 'blacklist') {
+    const patterns = bucket.items.map((x) => x.domain || x.title).filter(Boolean);
+    const r = await api('/api/nodes/delete', { method: 'POST', body: JSON.stringify({ nodeIds: ids, addToBlacklist: true, patterns, note: '批量整理拉黑' }) });
+    document.getElementById('cleanMsg').textContent = `已删除 ${r.deletedCount} 项，并将对应网址加入屏蔽名单。`;
+    updateUndoBtn(r.canUndoCount || 0);
+    await refreshAll(); await runCleanScan();
+    return;
+  }
+  const category = document.getElementById('catSel_' + bucketId).value;
+  const r = await api('/api/ai/clean/apply', { method: 'POST', body: JSON.stringify({ action, nodeIds: ids, category }) });
+  document.getElementById('cleanMsg').textContent = action === 'delete' ? `已删除 ${r.out.deletedCount} 项记录` : `已移动 ${r.out.updated} 项记录`;
+  if (action === 'delete') updateUndoBtn(r.canUndoCount || 0);
+  await refreshAll(); await runCleanScan();
+}
+async function undoLastClean() {
+  const r = await api('/api/ai/clean/undo', { method: 'POST' });
+  document.getElementById('cleanMsg').textContent = `已恢复 ${r.out.restored} 项记录`;
+  updateUndoBtn(0); await refreshAll(); await runCleanScan();
+}
+
+async function openBrowserSyncModal() { document.getElementById('browserSyncReport').style.display = 'none'; document.getElementById('syncBrowserModal').style.display = 'flex'; await detectBrowserFiles(); }
+async function detectBrowserFiles() {
+  const box = document.getElementById('detectedCsvList'); box.textContent = '正在扫描 ~/Downloads…';
+  const r = await api('/api/browser-sync/detect');
+  if (!r.files || !r.files.length) { box.innerHTML = '<span class="muted">暂未发现浏览器导出的 CSV 文件。</span>'; return; }
+  box.innerHTML = r.files.map(f => `<div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:7px 10px;background:#fff;border:1px solid var(--border);border-radius:8px;"><span>${escHtml(f.name)}</span><button class="btn success sm" onclick="importDetectedFile('${f.fullPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')">导入并去重</button></div>`).join('');
+}
+function showBrowserSyncReport(s) {
+  const el = document.getElementById('browserSyncReport'); el.style.display = 'block';
+  let txt = `导入完成：扫描 ${s.scanned} 条 → 新增 ${s.created} · 合并更新 ${s.merged} · 自动关联邮箱 ${s.autoLinked}`;
+  if (s.blockedSkipped > 0) txt += ` · 已按黑名单拦截跳过 ${s.blockedSkipped} 条`;
+  if (s.conflictsResolved > 0) txt += `\n已自动比对并保留最优密码 ${s.conflictsResolved} 组（旧密码已归档）：\n` + (s.conflictDetails || []).map(c => `  • ${c.title}（${c.keptReason}）`).join('\n');
+  el.textContent = txt;
+}
+async function importDetectedFile(filePath) { const r = await api('/api/browser-sync/import', { method: 'POST', body: JSON.stringify({ filePath, shredAfterImport: document.getElementById('chkShredCsv').checked }) }); showBrowserSyncReport(r.summary); await detectBrowserFiles(); await refreshAll(); }
+async function syncPastedBrowserCsv() { const csv = document.getElementById('browserCsvPaste').value.trim(); if (!csv) return; const r = await api('/api/browser-sync/import', { method: 'POST', body: JSON.stringify({ csv }) }); showBrowserSyncReport(r.summary); document.getElementById('browserCsvPaste').value = ''; await refreshAll(); }
+async function copySyncText(txt) { const ok = await copyToClipboard(txt); showToast(ok ? '已复制：' + txt : '复制失败，请手动复制'); }
+
+// ==================== 清爽亮色关联图（支持悬停查密 / 直接删除 / 拉黑） ====================
+const canvas = document.getElementById('graphCanvas');
+const ctx = canvas.getContext('2d');
+function resizeCanvas() {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = canvas.clientWidth * dpr; canvas.height = canvas.clientHeight * dpr;
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  syncLayoutNodes(); renderGraph();
+}
+window.addEventListener('resize', () => { if (currentView === 'graph') resizeCanvas(); });
+
+let lookupState = null;   // { query, matches }
+let lookupEdges = [];
+
+async function runAccountLookup() {
+  const q = document.getElementById('acctLookupInput').value.trim();
+  if (!q) { clearAccountLookup(); return; }
+  try {
+    const r = await api('/api/accounts/lookup?q=' + encodeURIComponent(q));
+    lookupState = { query: r.query, matches: r.matches || [] };
+    focusNodeId = null;
+    document.getElementById('btnExitFocus').style.display = 'none';
+    document.getElementById('btnLookupClear').style.display = 'inline-flex';
+    renderLookupPanel();
+    syncLayoutNodes();
+    renderGraph();
+  } catch (e) { showToast('查询失败：' + e.message); }
+}
+
+function clearAccountLookup() {
+  lookupState = null; lookupEdges = [];
+  document.getElementById('acctLookupInput').value = '';
+  document.getElementById('btnLookupClear').style.display = 'none';
+  document.getElementById('lookupPanel').style.display = 'none';
+  document.getElementById('graphTooltip').style.display = 'none';
+  syncLayoutNodes(); renderGraph();
+}
+
+function renderLookupPanel() {
+  const p = document.getElementById('lookupPanel');
+  if (!lookupState) { p.style.display = 'none'; return; }
+  const ms = lookupState.matches;
+  p.style.display = 'flex';
+  const items = ms.length ? ms.map((m) => `
+    <div class="lookup-item" onclick="openLookupNode('${m.id}')">
+      <div class="monogram" style="background:${avatarStyle(m.title)};">${escHtml(avatarChar(m.title))}</div>
+      <div class="row-meta">
+        <div class="row-title">${escHtml(m.title)}</div>
+        <div class="row-sub">${escHtml(m.domain || m.identifierHint || '')}</div>
+      </div>
+    </div>`).join('') : '<div class="muted" style="padding:20px 10px;text-align:center;">没有找到使用该账号的网站。<br/>可输入邮箱的一部分，如 163.com 或用户名前缀。</div>';
+  p.innerHTML = `<div class="lookup-head"><b>${escHtml(lookupState.query)}</b><br/>共在 <b>${ms.length}</b> 个网站/账号中使用</div><div class="lookup-list">${items}</div>`;
+}
+
+function openLookupNode(id) {
+  switchView('cards');
+  document.getElementById('filterInput').value = '';
+  jumpToNode(id);
+}
+
+function focusInGraph(nodeId) { lookupState = null; lookupEdges = []; document.getElementById('lookupPanel').style.display = 'none'; document.getElementById('btnLookupClear').style.display = 'none'; focusNodeId = nodeId; document.getElementById('btnExitFocus').style.display = 'inline-flex'; switchView('graph'); syncLayoutNodes(); renderGraph(); }
+function exitGraphFocus() { focusNodeId = null; document.getElementById('btnExitFocus').style.display = 'none'; syncLayoutNodes(); renderGraph(); }
+function shiftGraphPage(delta) {
+  const maxPage = Math.max(0, Math.ceil(getFilteredNodes().length / GRAPH_PAGE_SIZE) - 1);
+  graphPage = Math.max(0, Math.min(maxPage, graphPage + delta));
+  syncLayoutNodes(); renderGraph();
+}
+
+function syncLayoutNodes() {
+  const W = canvas.clientWidth || 960, H = canvas.clientHeight || 560;
+  const allNodes = fullData.graph.nodes || [], allEdges = fullData.graph.edges || [];
+  const nodeMap = new Map(allNodes.map((n) => [n.id, n]));
+
+  // 按账号反查模式：中心是你输入的账号，周围是用了它的所有网站
+  if (lookupState) {
+    const ms = lookupState.matches.slice(0, 48);
+    const cx = (W - 284) / 2 + 8, cy = H / 2 + 24;
+    const centerId = '__lookup__';
+    layoutNodes = [{ id: centerId, title: lookupState.query, kind: 'identity', x: cx, y: cy, _isCenter: true, _isLookupCenter: true }];
+    lookupEdges = [];
+    document.getElementById('graphHudText').textContent = `「${lookupState.query}」共用在 ${lookupState.matches.length} 个网站` + (lookupState.matches.length > 48 ? '（图中显示前 48 个，右侧为完整列表）' : '');
+    document.getElementById('btnGraphPrev').style.display = 'none';
+    document.getElementById('btnGraphNext').style.display = 'none';
+    const rings = ms.length > 20 ? [ms.slice(0, 20), ms.slice(20)] : [ms];
+    const baseR = Math.min(W - 284, H) * 0.30;
+    rings.forEach((ring, ri) => {
+      const rad = baseR + ri * Math.min(W - 284, H) * 0.14;
+      ring.forEach((m, i) => {
+        const a = (Math.PI * 2 * i) / Math.max(1, ring.length) - Math.PI / 2 + ri * 0.15;
+        const full = nodeMap.get(m.id) || m;
+        layoutNodes.push(Object.assign({}, full, { x: cx + Math.cos(a) * rad, y: cy + Math.sin(a) * rad }));
+        lookupEdges.push({ srcId: centerId, dstId: m.id, label: '' });
+      });
+    });
+    return;
+  }
+
+  if (focusNodeId && nodeMap.has(focusNodeId)) {
+    const center = nodeMap.get(focusNodeId);
+    const neighbors = []; const seen = new Set([focusNodeId]);
+    for (const e of allEdges) {
+      const otherId = e.srcId === focusNodeId ? e.dstId : (e.dstId === focusNodeId ? e.srcId : null);
+      if (otherId && !seen.has(otherId) && nodeMap.has(otherId)) { seen.add(otherId); neighbors.push(nodeMap.get(otherId)); }
+    }
+    const show = neighbors.slice(0, 24);
+    document.getElementById('graphHudText').textContent = `关联聚焦：「${center.title}」共连接 ${neighbors.length} 个账号`;
+    document.getElementById('btnGraphPrev').style.display = 'none';
+    document.getElementById('btnGraphNext').style.display = 'none';
+    layoutNodes = [Object.assign({}, center, { x: W / 2, y: H / 2, _isCenter: true })];
+    const rad = Math.min(W, H) * 0.36;
+    show.forEach((n, i) => {
+      const a = (Math.PI * 2 * i) / Math.max(1, show.length) - Math.PI / 2;
+      layoutNodes.push(Object.assign({}, n, { x: W / 2 + Math.cos(a) * rad, y: H / 2 + Math.sin(a) * rad }));
+    });
+    return;
+  }
+
+  const filtered = getFilteredNodes();
+  const totalPages = Math.max(1, Math.ceil(filtered.length / GRAPH_PAGE_SIZE));
+  graphPage = Math.max(0, Math.min(totalPages - 1, graphPage));
+  const visible = filtered.slice(graphPage * GRAPH_PAGE_SIZE, (graphPage + 1) * GRAPH_PAGE_SIZE);
+
+  const visSet = new Set(visible.map((n) => n.id));
+  const linkedHubs = [];
+  for (const e of allEdges) {
+    if (visSet.has(e.srcId) && !visSet.has(e.dstId) && nodeMap.has(e.dstId)) { visSet.add(e.dstId); linkedHubs.push(nodeMap.get(e.dstId)); }
+    else if (visSet.has(e.dstId) && !visSet.has(e.srcId) && nodeMap.has(e.srcId)) { visSet.add(e.srcId); linkedHubs.push(nodeMap.get(e.srcId)); }
+  }
+  const showHubs = linkedHubs.slice(0, 10);
+  const catObj = CATEGORIES.find((c) => c.id === activeCat);
+  document.getElementById('graphHudText').textContent = `${catObj ? catObj.label : ''} · 第 ${graphPage + 1}/${totalPages} 页 · 悬停节点可看密码或直接删除`;
+  document.getElementById('btnGraphPrev').style.display = totalPages > 1 ? 'inline-flex' : 'none';
+  document.getElementById('btnGraphNext').style.display = totalPages > 1 ? 'inline-flex' : 'none';
+
+  const rInner = Math.min(W, H) * 0.17, rOuter = Math.min(W, H) * 0.40;
+  layoutNodes = [];
+  if (showHubs.length > 0) {
+    showHubs.forEach((n, i) => {
+      const a = (Math.PI * 2 * i) / showHubs.length - Math.PI / 2;
+      const r = showHubs.length === 1 ? 0 : rInner;
+      layoutNodes.push(Object.assign({}, n, { x: W / 2 + Math.cos(a) * r, y: H / 2 + Math.sin(a) * r, _isHub: true }));
+    });
+    visible.forEach((n, i) => {
+      const a = (Math.PI * 2 * i) / Math.max(1, visible.length) - Math.PI / 2 + 0.12;
+      layoutNodes.push(Object.assign({}, n, { x: W / 2 + Math.cos(a) * rOuter, y: H / 2 + Math.sin(a) * rOuter }));
+    });
+  } else {
+    const innerCount = Math.min(8, Math.ceil(visible.length * 0.32));
+    const outerCount = Math.max(1, visible.length - innerCount);
+    visible.forEach((n, i) => {
+      if (i < innerCount) {
+        const a = (Math.PI * 2 * i) / Math.max(1, innerCount) - Math.PI / 2;
+        layoutNodes.push(Object.assign({}, n, { x: W / 2 + Math.cos(a) * rInner, y: H / 2 + Math.sin(a) * rInner }));
+      } else {
+        const a = (Math.PI * 2 * (i - innerCount)) / outerCount - Math.PI / 2 + 0.15;
+        layoutNodes.push(Object.assign({}, n, { x: W / 2 + Math.cos(a) * rOuter, y: H / 2 + Math.sin(a) * rOuter }));
+      }
+    });
+  }
+}
+
+function renderGraph() {
+  if (currentView !== 'graph') return;
+  const W = canvas.clientWidth, H = canvas.clientHeight;
+  if (!W || !H) return;
+  ctx.clearRect(0, 0, W, H);
+  const posMap = new Map(layoutNodes.map(n => [n.id, n]));
+  const allEdges = lookupState ? lookupEdges : (fullData.graph.edges || []);
+  const hoverLinked = new Set();
+  if (hoverNodeId) {
+    hoverLinked.add(hoverNodeId);
+    for (const e of allEdges) {
+      if (e.srcId === hoverNodeId) hoverLinked.add(e.dstId);
+      if (e.dstId === hoverNodeId) hoverLinked.add(e.srcId);
+    }
+  }
+  for (const e of allEdges) {
+    const a = posMap.get(e.srcId), b = posMap.get(e.dstId);
+    if (!a || !b) continue;
+    const isH = hoverNodeId && (e.srcId === hoverNodeId || e.dstId === hoverNodeId);
+    const hot = blastSet.has(e.srcId) && blastSet.has(e.dstId);
+    ctx.save();
+    ctx.globalAlpha = hoverNodeId ? (isH ? 1 : 0.18) : 1;
+    ctx.strokeStyle = hot ? '#e11d48' : (isH ? '#0077ed' : '#cbd5e1');
+    ctx.lineWidth = (hot || isH) ? 2.4 : 1.4;
+    ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+    ctx.fillStyle = isH ? '#0077ed' : '#64748b';
+    ctx.font = isH ? '600 11px -apple-system, sans-serif' : '10px -apple-system, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(e.label, (a.x + b.x) / 2, (a.y + b.y) / 2 - 5);
+    ctx.restore();
+  }
+  for (const n of layoutNodes) {
+    const isH = n.id === hoverNodeId;
+    const col = blastSet.has(n.id) ? '#e11d48' : (isH ? '#0077ed' : (n._isCenter ? '#f59e0b' : (n.kind === 'identity' || n._isHub ? '#0ea5e9' : (n.kind === 'secret' ? '#10b981' : '#0d9488'))));
+    const r = isH ? 22 : (n._isCenter ? 24 : (n.kind === 'identity' || n._isHub ? 19 : 16));
+    ctx.save();
+    ctx.globalAlpha = hoverNodeId ? (hoverLinked.has(n.id) ? 1 : 0.28) : 1;
+    if (isH || n._isCenter) {
+      ctx.beginPath(); ctx.arc(n.x, n.y, r + 7, 0, Math.PI * 2);
+      ctx.fillStyle = isH ? 'rgba(0,119,237,0.12)' : 'rgba(245,158,11,0.14)'; ctx.fill();
+    }
+    ctx.shadowColor = 'rgba(15, 23, 42, 0.08)';
+    ctx.shadowBlur = 8; ctx.shadowOffsetY = 2;
+    ctx.beginPath(); ctx.arc(n.x, n.y, r, 0, Math.PI * 2);
+    ctx.fillStyle = '#ffffff'; ctx.fill();
+    ctx.shadowColor = 'transparent';
+    ctx.lineWidth = isH ? 3 : 2.2; ctx.strokeStyle = col; ctx.stroke();
+
+    ctx.fillStyle = col;
+    ctx.font = '700 12px -apple-system, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(avatarChar(n.title), n.x, n.y + 0.5);
+
+    const shortTitle = n.title.length > 14 ? n.title.slice(0, 13) + '…' : n.title;
+    ctx.fillStyle = isH ? '#0f172a' : '#334155';
+    ctx.font = isH ? '600 12px -apple-system, sans-serif' : '500 11px -apple-system, sans-serif';
+    ctx.textBaseline = 'alphabetic';
+    ctx.fillText(shortTitle, n.x, n.y + r + 15);
+    ctx.restore();
+  }
+}
+
+function showGraphTooltip(n) {
+  if (n._isLookupCenter) return;
+  if (hideTooltipTimer) { clearTimeout(hideTooltipTimer); hideTooltipTimer = null; }
+  const tip = document.getElementById('graphTooltip'), stage = document.getElementById('graphStage');
+  const { nodes, edges } = fullData.graph;
+  const nodeMap = new Map(nodes.map((x) => [x.id, x]));
+  const rels = edges.filter((e) => e.srcId === n.id || e.dstId === n.id).map((e) => {
+    const other = nodeMap.get(e.srcId === n.id ? e.dstId : e.srcId);
+    return `<div style="margin-top:4px;"><span class="tag">${escHtml(e.label)}</span> → <b style="color:var(--accent);">${escHtml(other ? other.title : '')}</b></div>`;
+  }).join('');
+  const canBlock = !!(n.domain || (n.kind === 'account' && n.title));
+  tip.innerHTML = `
+    <div class="gt-title">${escHtml(n.title)}</div>
+    <div class="muted">${escHtml(n.domain || n.identifierHint || n.kind)}</div>
+    <div style="margin-top:6px;">${rels || '<span class="muted">暂无关联账号</span>'}</div>
+    <div id="gtSec_${n.id}"></div>
+    <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:10px;">
+      ${n.hasSecret ? `<button class="btn primary sm" onclick="revealTooltipSecret('${n.id}')">看密码</button>` : ''}
+      ${n.hasTotp ? `<button class="btn success sm" onclick="showTooltipTotp('${n.id}')">验证码</button>` : ''}
+      <button class="btn sm" onclick="focusInGraph('${n.id}')">聚焦</button>
+      <button class="btn danger sm" onclick="deleteSingleNode('${n.id}', false)">删除</button>
+      ${canBlock ? `<button class="btn danger sm" onclick="deleteSingleNode('${n.id}', true)">拉黑</button>` : ''}
+    </div>
+  `;
+  tip.style.left = Math.min(Math.max(12, stage.clientWidth - 328), Math.max(12, n.x + 26)) + 'px';
+  tip.style.top = Math.min(Math.max(54, stage.clientHeight - 230), Math.max(54, n.y - 40)) + 'px';
+  tip.style.display = 'block';
+}
+function scheduleHideTooltip() {
+  if (hideTooltipTimer) clearTimeout(hideTooltipTimer);
+  hideTooltipTimer = setTimeout(() => { if (!tooltipHovered && !hoverNodeId) document.getElementById('graphTooltip').style.display = 'none'; }, 220);
+}
+async function revealTooltipSecret(id) {
+  const r = await api('/api/reveal/' + id, { method: 'POST' });
+  const sec = r.secret || {}, pw = sec.password || sec.apiKey || '';
+  const box = document.getElementById('gtSec_' + id);
+  if (box) box.innerHTML = `<div class="gt-sec">账号：${escHtml(sec.username || '-')}<br/>密码：${escHtml(pw || '-')} <button class="btn sm" style="padding:1px 6px;margin-left:6px;" onclick="copyRawSecret('${String(pw).replace(/\\/g, '\\\\').replace(/'/g, "\\'")}',this)">复制</button></div>`;
+}
+async function showTooltipTotp(id) {
+  const r = await api('/api/totp/' + id);
+  const box = document.getElementById('gtSec_' + id);
+  if (box) box.innerHTML = `<div class="gt-sec" style="color:var(--mint);">验证码：${r.totp.code}（剩余 ${r.totp.remainingSec}s）</div>`;
+}
+async function copyRawSecret(val, btn) { const ok = await copyToClipboard(val); if (btn && ok) btn.textContent = '已复制'; showToast(ok ? '密码已复制' : '复制失败，请手动复制'); }
+
+canvas.addEventListener('mousemove', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const mx = e.clientX - rect.left, my = e.clientY - rect.top;
+  if (draggingNode) { draggingNode.x = mx; draggingNode.y = my; renderGraph(); return; }
+  const hit = layoutNodes.find(n => Math.hypot(n.x - mx, n.y - my) <= 24) || null;
+  const nextId = hit ? hit.id : null;
+  canvas.style.cursor = hit ? 'pointer' : 'grab';
+  if (nextId !== hoverNodeId) {
+    hoverNodeId = nextId; renderGraph();
+    if (hit) showGraphTooltip(hit); else scheduleHideTooltip();
+  }
+});
+canvas.addEventListener('mouseleave', () => { if (!draggingNode) { hoverNodeId = null; renderGraph(); scheduleHideTooltip(); } });
+canvas.addEventListener('mousedown', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  draggingNode = layoutNodes.find(n => Math.hypot(n.x - (e.clientX - rect.left), n.y - (e.clientY - rect.top)) <= 24) || null;
+  if (draggingNode) showGraphTooltip(draggingNode);
+});
+canvas.addEventListener('dblclick', (e) => {
+  const rect = canvas.getBoundingClientRect();
+  const hit = layoutNodes.find(n => Math.hypot(n.x - (e.clientX - rect.left), n.y - (e.clientY - rect.top)) <= 24);
+  if (hit && !hit._isLookupCenter) { focusInGraph(hit.id); runBlast(hit.id); }
+});
+window.addEventListener('mouseup', () => { draggingNode = null; });
+
+boot();
+</script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "appId": "com.keygraph.vault",
+  "appName": "KeyGraph 灵钥",
+  "webDir": "public",
+  "server": {
+    "androidScheme": "https",
+    "iosScheme": "https"
+  }
+}

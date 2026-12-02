@@ -1,0 +1,204 @@
+import Cocoa
+import WebKit
+
+class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+    var window: NSWindow!
+    var webView: WKWebView!
+    var serverProc: Process?
+    var relayProc: Process?
+    let port = 4177
+
+    func findNodeBinary() -> String {
+        // 1. 优先使用内置在 KeyGraph.app/Contents/MacOS/node 的独立运行时（零依赖，无需用户装 Node.js！）
+        let bundledNode = Bundle.main.bundlePath + "/Contents/MacOS/node"
+        if FileManager.default.isExecutableFile(atPath: bundledNode) {
+            return bundledNode
+        }
+        let candidates = [
+            "/opt/homebrew/bin/node",
+            "/usr/local/bin/node",
+            "/usr/bin/node",
+            NSHomeDirectory() + "/.nvm/current/bin/node",
+        ]
+        for c in candidates {
+            if FileManager.default.isExecutableFile(atPath: c) { return c }
+        }
+        let p = Process()
+        let pipe = Pipe()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = ["-lc", "which node"]
+        p.standardOutput = pipe
+        try? p.run()
+        p.waitUntilExit()
+        let out = String(data: pipe.fileHandleForReading.readDataToEndOfFile(), encoding: .utf8)?
+            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        return out.isEmpty ? "/usr/local/bin/node" : out
+    }
+
+    func startEmbeddedBackend() {
+        guard let resPath = Bundle.main.resourcePath else { return }
+        let appDir = resPath + "/app"
+        let nodePath = findNodeBinary()
+
+        let appSupport = NSHomeDirectory() + "/Library/Application Support/KeyGraph"
+        try? FileManager.default.createDirectory(atPath: appSupport, withIntermediateDirectories: true)
+
+        var env = ProcessInfo.processInfo.environment
+        env["KEYGRAPH_PORT"] = "\(port)"
+        env["KEYGRAPH_HOST"] = "127.0.0.1"
+        env["KEYGRAPH_VAULT_PATH"] = appSupport + "/vault.kg.json"
+        env["KEYGRAPH_RELAY_STORE"] = appSupport + "/relay-store.json"
+        env["KEYGRAPH_RELAY_PORT"] = "4188"
+        env["KEYGRAPH_RELAY_URL"] = "http://127.0.0.1:4188"
+        env["KEYGRAPH_BIOMETRIC_BIN"] = Bundle.main.bundlePath + "/Contents/MacOS/biometric-auth"
+
+        // 启动内嵌盲同步中继
+        let r = Process()
+        r.executableURL = URL(fileURLWithPath: nodePath)
+        r.arguments = [appDir + "/src/sync/relay-server.js"]
+        r.currentDirectoryURL = URL(fileURLWithPath: appDir)
+        r.environment = env
+        try? r.run()
+        relayProc = r
+
+        // 启动内嵌 KeyGraph 主服务
+        let s = Process()
+        s.executableURL = URL(fileURLWithPath: nodePath)
+        s.arguments = [appDir + "/src/server.js"]
+        s.currentDirectoryURL = URL(fileURLWithPath: appDir)
+        s.environment = env
+        try? s.run()
+        serverProc = s
+    }
+
+    func setupMainMenu() {
+        let mainMenu = NSMenu()
+
+        let appMenuItem = NSMenuItem()
+        mainMenu.addItem(appMenuItem)
+        let appMenu = NSMenu()
+        appMenu.addItem(withTitle: "隐藏 KeyGraph", action: #selector(NSApplication.hide(_:)), keyEquivalent: "h")
+        appMenu.addItem(NSMenuItem.separator())
+        appMenu.addItem(withTitle: "退出 KeyGraph", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+        appMenuItem.submenu = appMenu
+
+        // 编辑菜单（让 WKWebView 原生支持 ⌘C / ⌘V / ⌘X / ⌘A / ⌘Z 快捷键）
+        let editMenuItem = NSMenuItem()
+        mainMenu.addItem(editMenuItem)
+        let editMenu = NSMenu(title: "编辑")
+        editMenu.addItem(withTitle: "撤销", action: Selector(("undo:")), keyEquivalent: "z")
+        editMenu.addItem(withTitle: "重做", action: Selector(("redo:")), keyEquivalent: "Z")
+        editMenu.addItem(NSMenuItem.separator())
+        editMenu.addItem(withTitle: "剪切", action: #selector(NSText.cut(_:)), keyEquivalent: "x")
+        editMenu.addItem(withTitle: "复制", action: #selector(NSText.copy(_:)), keyEquivalent: "c")
+        editMenu.addItem(withTitle: "粘贴", action: #selector(NSText.paste(_:)), keyEquivalent: "v")
+        editMenu.addItem(withTitle: "全选", action: #selector(NSText.selectAll(_:)), keyEquivalent: "a")
+        editMenuItem.submenu = editMenu
+
+        NSApp.mainMenu = mainMenu
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMainMenu()
+        startEmbeddedBackend()
+
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let w: CGFloat = min(1340, screenFrame.width - 60)
+        let h: CGFloat = min(860, screenFrame.height - 60)
+        let rect = NSRect(
+            x: screenFrame.midX - w / 2,
+            y: screenFrame.midY - h / 2,
+            width: w,
+            height: h
+        )
+
+        window = NSWindow(
+            contentRect: rect,
+            styleMask: [.titled, .closable, .miniaturizable, .resizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = "灵钥 KeyGraph"
+        window.backgroundColor = NSColor(red: 0.957, green: 0.969, blue: 0.984, alpha: 1.0)
+        window.titlebarAppearsTransparent = false
+
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name: "keygraphCopy")
+        webView = WKWebView(frame: window.contentView!.bounds, configuration: config)
+        webView.autoresizingMask = [.width, .height]
+        webView.navigationDelegate = self
+        window.contentView?.addSubview(webView)
+        window.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+
+        showBootCurtain()
+        waitBackendLockAndLoad(attempt: 0)
+    }
+
+    func showBootCurtain() {
+        let html = """
+        <!DOCTYPE html><html><head><meta charset="utf-8"><style>
+        body{margin:0;height:100vh;background:#f4f7fb;color:#101828;font-family:-apple-system,sans-serif;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;}
+        .mark{width:38px;height:38px;border-radius:11px;background:linear-gradient(135deg,#0ea5e9,#0077ed);box-shadow:0 6px 18px rgba(0,119,237,0.24);}
+        .t{font-size:16px;font-weight:600;color:#101828;} .s{font-size:12.5px;color:#667085;}
+        </style></head><body><div class="mark"></div><div class="t">正在打开灵钥 KeyGraph…</div><div class="s">本地加密存储</div></body></html>
+        """
+        webView.loadHTMLString(html, baseURL: nil)
+    }
+
+    func waitBackendLockAndLoad(attempt: Int) {
+        let statusUrl = URL(string: "http://127.0.0.1:\(port)/api/status")!
+        URLSession.shared.dataTask(with: statusUrl) { _, response, _ in
+            if let http = response as? HTTPURLResponse, http.statusCode == 200 {
+                // 每次重新打开桌面应用时强制先置为锁定态：
+                // - 若用户已绑定指纹 -> 页面加载后自动唤起唯一一次 Touch ID 指纹验证；
+                // - 若用户未录入指纹 -> 直接展示总密码验证界面（绝不多余弹指纹窗）。
+                var lockReq = URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/api/vault/lock")!)
+                lockReq.httpMethod = "POST"
+                URLSession.shared.dataTask(with: lockReq) { _, _, _ in
+                    DispatchQueue.main.async {
+                        self.webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/")!))
+                    }
+                }.resume()
+            } else if attempt < 25 {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) {
+                    self.waitBackendLockAndLoad(attempt: attempt + 1)
+                }
+            } else {
+                DispatchQueue.main.async {
+                    self.webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/")!))
+                }
+            }
+        }.resume()
+    }
+
+    func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
+        if message.name == "keygraphCopy", let text = message.body as? String {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
+    }
+
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
+        return true
+    }
+
+    func applicationWillTerminate(_ notification: Notification) {
+        // 退出桌面应用时主动通知本地守护进程锁定内存金库
+        if let lockUrl = URL(string: "http://127.0.0.1:\(port)/api/vault/lock") {
+            var req = URLRequest(url: lockUrl)
+            req.httpMethod = "POST"
+            let sem = DispatchSemaphore(value: 0)
+            URLSession.shared.dataTask(with: req) { _, _, _ in sem.signal() }.resume()
+            _ = sem.wait(timeout: .now() + 0.3)
+        }
+        if let s = serverProc, s.isRunning { s.terminate() }
+        if let r = relayProc, r.isRunning { r.terminate() }
+    }
+}
+
+let app = NSApplication.shared
+app.setActivationPolicy(.regular)
+let delegate = AppDelegate()
+app.delegate = delegate
+app.run()

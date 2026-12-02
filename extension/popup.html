@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<style>
+  body { width: 270px; margin: 0; padding: 14px; background: #0b1020; color: #e2e8f0; font-family: -apple-system, sans-serif; font-size: 12.5px; }
+  h3 { margin: 0 0 8px; font-size: 14px; display: flex; align-items: center; justify-content: space-between; }
+  .status { font-size: 11px; padding: 2px 7px; border-radius: 99px; background: #172244; color: #94a3b8; }
+  .status.ok { background: rgba(16,185,129,0.2); color: #6ee7b7; }
+  button { width: 100%; margin-top: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid #263563; background: #172244; color: #e2e8f0; font-weight: 600; cursor: pointer; }
+  button.primary { background: #6366f1; border-color: #818cf8; color: #fff; }
+  .hint { color: #94a3b8; font-size: 11px; margin-top: 8px; line-height: 1.5; }
+</style>
+</head>
+<body>
+  <h3>🗝️ KeyGraph 灵钥 <span id="st" class="status">检测中…</span></h3>
+  <div id="site" class="hint" style="margin-top:0;">当前站点：-</div>
+  <button class="primary" id="btnFill">⚡ 立即执行已批准的盲填</button>
+  <button id="btnCapture">📥 捕获当前网站为待确认草稿</button>
+  <button id="btnOpen">🌌 打开星图主控台</button>
+  <div id="msg" class="hint"></div>
+  <script src="popup.js"></script>
+</body>
+</html>

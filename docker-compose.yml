@@ -1,0 +1,12 @@
+services:
+  keygraph-relay:
+    build: .
+    container_name: keygraph-relay
+    restart: unless-stopped
+    ports:
+      - "4188:4188"
+    volumes:
+      - ./relay-data:/data
+    environment:
+      - KEYGRAPH_RELAY_PORT=4188
+      - KEYGRAPH_RELAY_STORE=/data/relay-store.json
