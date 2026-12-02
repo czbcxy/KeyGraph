@@ -467,7 +467,7 @@ class KeyGraphVault {
     for (const n of this.raw.nodes) {
       if (n.deleted) continue;
       const meta = decryptAESGCM(this.keys.graphKey, n.graphMetaEnc);
-      nodes.push(Object.assign({ id: n.id, kind: n.kind, createdAt: n.createdAt }, meta));
+      nodes.push(Object.assign({ id: n.id, kind: n.kind, createdAt: n.createdAt, updatedAt: n.updatedAt }, meta));
     }
     const edges = [];
     for (const e of this.raw.edges) {

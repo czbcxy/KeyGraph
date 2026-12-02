@@ -50,27 +50,58 @@ chrome.runtime.onMessage.addListener((msg) => {
 });
 
 // 监听真实登录表单提交：自动把实测登录的账号密码同步至本地 KeyGraph 去重并标为“实测有效”
+const sentSigs = new Map();   // 去重：同一 账号+密码 5 分钟内只上报一次
+function snapshotCredentials(rootEl) {
+  const scope = (rootEl && rootEl.querySelector) ? rootEl : document;
+  const pwEl = scope.querySelector('input[type="password"]:not([disabled])')
+    || document.querySelector('input[type="password"]:not([disabled])');
+  if (!pwEl || !pwEl.value || pwEl.value.length < 3) return null;
+  const userEl =
+    scope.querySelector('input[type="email"]:not([disabled])') ||
+    scope.querySelector('input[autocomplete="username"]:not([disabled])') ||
+    scope.querySelector('input[name*="user" i]:not([disabled]), input[name*="login" i], input[name*="email" i], input[name*="phone" i], input[name*="account" i]') ||
+    scope.querySelector('input[type="tel"]:not([disabled])') ||
+    scope.querySelector('input[type="text"]:not([disabled])');
+  return {
+    title: document.title || window.location.hostname,
+    domain: window.location.hostname,
+    url: window.location.href,
+    username: userEl ? String(userEl.value || '').trim() : '',
+    password: String(pwEl.value),
+    source: 'chrome_live',
+    liveVerified: true,
+    capturedAt: Date.now(),
+  };
+}
+function reportEntry(entry) {
+  if (!entry) return;
+  const sig = `${entry.domain}::${entry.username}::${entry.password}`;
+  const now = Date.now();
+  if (sentSigs.has(sig) && now - sentSigs.get(sig) < 5 * 60 * 1000) return;
+  sentSigs.set(sig, now);
+  chrome.runtime.sendMessage({ type: 'KEYGRAPH_LIVE_LOGIN_SYNC', entry });
+}
+
 document.addEventListener('submit', (e) => {
   try {
-    const form = e.target;
-    if (!form || !form.querySelector) return;
-    const pwEl = form.querySelector('input[type="password"]');
-    if (!pwEl || !pwEl.value || pwEl.value.length < 3) return;
-    const userEl =
-      form.querySelector('input[type="email"]') ||
-      form.querySelector('input[autocomplete="username"]') ||
-      form.querySelector('input[name*="user" i], input[name*="login" i], input[name*="email" i]') ||
-      form.querySelector('input[type="text"]');
-    const entry = {
-      title: document.title || window.location.hostname,
-      domain: window.location.hostname,
-      url: window.location.href,
-      username: userEl ? String(userEl.value || '').trim() : '',
-      password: String(pwEl.value),
-      source: 'chrome_live',
-      liveVerified: true,
-      capturedAt: Date.now(),
-    };
-    chrome.runtime.sendMessage({ type: 'KEYGRAPH_LIVE_LOGIN_SYNC', entry });
+    reportEntry(snapshotCredentials(e.target));
   } catch (err) {}
+}, true);
+
+// 覆盖 SPA / AJAX 登录：点击“登录/继续/下一步”等按钮瞬间快照凭据（此时输入框尚未被清空）
+document.addEventListener('click', (e) => {
+  try {
+    const btn = e.target && e.target.closest
+      ? e.target.closest('button, input[type="submit"], a, [role="button"], div[class*="btn" i], div[class*="button" i]')
+      : null;
+    if (!btn) return;
+    const label = `${btn.innerText || ''} ${btn.value || ''} ${btn.className || ''} ${btn.id || ''}`;
+    if (!/登\s*录|登\s*陆|sign\s*in|log\s*in|继\s*续|下一步|确\s*定|submit|login/i.test(label)) return;
+    reportEntry(snapshotCredentials(btn.closest('form') || document));
+  } catch (err) {}
+}, true);
+
+// 兜底：密码框输入完成后页面跳转前（beforeunload / pagehide）再尝试捕获一次
+window.addEventListener('pagehide', () => {
+  try { reportEntry(snapshotCredentials(document)); } catch (err) {}
 }, true);

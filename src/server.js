@@ -111,6 +111,29 @@ function createKeyGraphServer(opts = {}) {
         res.end(html);
         return;
       }
+      if (req.method === 'GET' && (pathname === '/menubar' || pathname === '/menubar.html')) {
+        const html = fs.readFileSync(path.join(publicDir, 'menubar.html'), 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+        return;
+      }
+
+      // 本机偏好设置（如「复制密码需二次验证」），持久化在金库同目录，不含机密
+      const prefsPath = path.join(path.dirname(vaultPath), 'keygraph-prefs.json');
+      const readPrefs = () => {
+        try { return JSON.parse(fs.readFileSync(prefsPath, 'utf8')) || {}; } catch (e) { return {}; }
+      };
+      if (req.method === 'GET' && pathname === '/api/prefs') {
+        const p = readPrefs();
+        return sendJson(res, 200, { ok: true, prefs: { copyRequireAuth: p.copyRequireAuth !== false } });
+      }
+      if (req.method === 'POST' && pathname === '/api/prefs') {
+        if (!vault.isUnlocked()) return sendJson(res, 401, { error: 'VAULT_LOCKED' });
+        const body = await readBody(req);
+        const prefs = Object.assign(readPrefs(), { copyRequireAuth: !!body.copyRequireAuth });
+        fs.writeFileSync(prefsPath, JSON.stringify(prefs, null, 2), 'utf8');
+        return sendJson(res, 200, { ok: true, prefs });
+      }
 
       if (req.method === 'GET' && pathname === '/api/status') {
         const bioBound = vault.exists() && hasKeychainCredentials(vaultPath);
@@ -281,6 +304,33 @@ function createKeyGraphServer(opts = {}) {
           biometricAvailable: true,
           reason: bioRes.reason || 'cancelled',
           error: '指纹验证已取消，可点击重试指纹或改用总密码解锁',
+        });
+      }
+
+      // 复制密码前的二次验证：默认走 Touch ID；选择「改用总密码」时校验总密码
+      if (req.method === 'POST' && pathname === '/api/vault/verify') {
+        if (!vault.isUnlocked()) return sendJson(res, 401, { error: 'VAULT_LOCKED' });
+        const body = await readBody(req);
+        if (body.masterPassword) {
+          let ok = false;
+          if (pendingEnrollCreds) {
+            ok = String(body.masterPassword) === pendingEnrollCreds.masterPassword;
+          } else {
+            const creds = loadKeychainCredentials(vaultPath);
+            if (creds) {
+              try { vault.unlock(String(body.masterPassword), creds.secretKey); ok = true; } catch (e) {}
+            }
+          }
+          if (!ok) return sendJson(res, 401, { ok: false, error: '总密码不正确' });
+          return sendJson(res, 200, { ok: true });
+        }
+        const bioRes = await promptMacBiometric('请验证 Touch ID 指纹以复制密码', 'verify');
+        if (bioRes.ok) return sendJson(res, 200, { ok: true });
+        return sendJson(res, 401, {
+          ok: false,
+          reason: bioRes.reason || 'cancelled',
+          fallbackPassword: bioRes.reason === 'fallback_password',
+          error: bioRes.reason === 'fallback_password' ? '请输入总密码验证' : '指纹验证未完成或已取消',
         });
       }
 

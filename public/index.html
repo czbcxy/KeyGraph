@@ -851,6 +851,12 @@
     </div>
 
     <div id="paneMore" style="display:none;">
+      <div class="field">
+        <label style="display:flex;align-items:center;gap:6px;cursor:pointer;color:var(--text-2);">
+          <input type="checkbox" id="prefCopyAuth" style="width:auto;" onchange="saveCopyAuthPref()" /> 菜单栏/快捷复制密码前需要二次验证（Touch ID 或总密码）
+        </label>
+        <div class="muted" id="prefCopyAuthMsg" style="margin-top:4px;min-height:14px;"></div>
+      </div>
       <div style="display:flex;gap:8px;margin-bottom:14px;">
         <button class="btn" onclick="doCloudSync()" id="btnSync">端到端加密同步</button>
         <button class="btn" onclick="window.open('/mobile','_blank')">打开移动端页面</button>
@@ -976,11 +982,14 @@ function classifyNode(n) {
   return 'other';
 }
 
+let searchHitIds = new Set();   // 服务端按明文用户名反查到的节点 id（搜索框有值时生效）
+
 function getFilteredNodes() {
   const q = (document.getElementById('filterInput').value || '').trim().toLowerCase();
   const nodes = fullData.graph.nodes || [];
-  if (q) return nodes.filter((n) => `${n.title} ${n.identifierHint} ${n.domain} ${n.notes}`.toLowerCase().includes(q));
-  return nodes.filter((n) => classifyNode(n) === activeCat);
+  const byTimeDesc = (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+  if (q) return nodes.filter((n) => `${n.title} ${n.identifierHint} ${n.domain} ${n.notes}`.toLowerCase().includes(q) || searchHitIds.has(n.id)).sort(byTimeDesc);
+  return nodes.filter((n) => classifyNode(n) === activeCat).sort(byTimeDesc);
 }
 
 // ==================== 解锁与 Touch ID 全生命周期 ====================
@@ -1635,10 +1644,29 @@ function switchView(v) {
   if (v === 'graph') resizeCanvas();
 }
 
-function onSearchInput() {
+let searchSeq = 0;
+async function onSearchInput() {
   const val = document.getElementById('filterInput').value;
   document.getElementById('btnClearSearch').style.display = val ? 'inline-flex' : 'none';
   cardPageLimit = 60; graphPage = 0;
+  const seq = ++searchSeq;
+  const q = val.trim();
+  renderAccountList();   // 先用本地字段即时过滤，远端结果稍后合并
+  // 脱敏标识（k99***@x.com）无法匹配完整邮箱，需由服务端解密金库按明文用户名反查
+  if (q) {
+    await new Promise((r) => setTimeout(r, 250));   // 防抖，避免逐键触发全量解密
+    if (seq !== searchSeq) return;
+    try {
+      const r = await api('/api/accounts/lookup?q=' + encodeURIComponent(q));
+      if (seq !== searchSeq) return;   // 结果过期，输入已变化
+      searchHitIds = new Set((r.matches || []).map((m) => m.id));
+    } catch (e) {
+      if (seq !== searchSeq) return;
+      searchHitIds = new Set();
+    }
+  } else {
+    searchHitIds = new Set();
+  }
   renderAccountList();
   syncLayoutNodes();
   renderGraph();
@@ -1725,6 +1753,10 @@ function openAiModal(tab) {
       },
     },
   }, null, 2);
+  api('/api/prefs').then((r) => {
+    document.getElementById('prefCopyAuth').checked = !(r.prefs && r.prefs.copyRequireAuth === false);
+    document.getElementById('prefCopyAuthMsg').textContent = '';
+  }).catch(() => {});
   switchModalTab(tab || 'ai');
   document.getElementById('aiModal').style.display = 'flex';
 }
@@ -1743,6 +1775,15 @@ async function saveAiConfig() {
   await api('/api/ai/config', { method: 'POST', body: JSON.stringify({ provider: document.getElementById('aiProvider').value, baseUrl: document.getElementById('aiBaseUrl').value, model: document.getElementById('aiModel').value, apiKey: document.getElementById('aiKey').value, enabled: document.getElementById('aiEnabled').checked }) });
   document.getElementById('aiSaveMsg').textContent = '设置已保存';
   await refreshAll();
+}
+async function saveCopyAuthPref() {
+  const on = document.getElementById('prefCopyAuth').checked;
+  try {
+    await api('/api/prefs', { method: 'POST', body: JSON.stringify({ copyRequireAuth: on }) });
+    document.getElementById('prefCopyAuthMsg').textContent = on ? '已开启：复制密码前将验证身份' : '已关闭：点击即复制';
+  } catch (e) {
+    document.getElementById('prefCopyAuthMsg').textContent = '保存失败：' + e.message;
+  }
 }
 async function createLease() {
   await api('/api/leases', { method: 'POST', body: JSON.stringify({ agentName: document.getElementById('leaseAgent').value, scope: document.getElementById('leaseScope').value, durationMinutes: Number(document.getElementById('leaseMins').value) || 15, maxUses: Number(document.getElementById('leaseUses').value) || 3 }) });

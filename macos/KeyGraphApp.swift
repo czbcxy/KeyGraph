@@ -2,10 +2,14 @@ import Cocoa
 import WebKit
 
 class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
-    var window: NSWindow!
+    var window: NSWindow?
     var webView: WKWebView!
     var serverProc: Process?
     var relayProc: Process?
+    var statusItem: NSStatusItem!
+    var popover: NSPopover!
+    var popoverWebView: WKWebView?
+    var backendReady = false
     let port = 4177
 
     func findNodeBinary() -> String {
@@ -98,10 +102,68 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
         NSApp.mainMenu = mainMenu
     }
 
-    func applicationDidFinishLaunching(_ notification: Notification) {
-        setupMainMenu()
-        startEmbeddedBackend()
+    // ==================== 顶部菜单栏常驻图标 + 快速搜索下拉 ====================
 
+    func setupStatusItem() {
+        statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        if let btn = statusItem.button {
+            btn.image = NSImage(systemSymbolName: "key.fill", accessibilityDescription: "KeyGraph")
+            btn.image?.size = NSSize(width: 16, height: 16)
+            btn.sendAction(on: [.leftMouseUp, .rightMouseUp])
+            btn.action = #selector(statusItemClicked(_:))
+            btn.target = self
+        }
+        popover = NSPopover()
+        popover.behavior = .transient
+        popover.contentSize = NSSize(width: 360, height: 470)
+    }
+
+    @objc func statusItemClicked(_ sender: AnyObject?) {
+        guard let event = NSApp.currentEvent else { return }
+        if event.type == .rightMouseUp {
+            let menu = NSMenu()
+            menu.addItem(withTitle: "打开主窗口", action: #selector(openMainWindow), keyEquivalent: "")
+            menu.addItem(NSMenuItem.separator())
+            menu.addItem(withTitle: "退出 KeyGraph", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            statusItem.menu = menu
+            statusItem.button?.performClick(nil)
+            statusItem.menu = nil
+            return
+        }
+        togglePopover()
+    }
+
+    func togglePopover() {
+        guard let btn = statusItem.button else { return }
+        if popover.isShown {
+            popover.performClose(nil)
+            return
+        }
+        if popoverWebView == nil {
+            let config = WKWebViewConfiguration()
+            config.userContentController.add(self, name: "keygraphOpenMain")
+            config.userContentController.add(self, name: "keygraphCopy")
+            let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: 360, height: 470), configuration: config)
+            popoverWebView = wv
+            let vc = NSViewController()
+            vc.view = wv
+            popover.contentViewController = vc
+        }
+        popoverWebView?.load(URLRequest(url: URL(string: "http://127.0.0.1:\(port)/menubar")!))
+        popover.show(relativeTo: btn.bounds, of: btn, preferredEdge: .minY)
+        popover.contentViewController?.view.window?.makeKey()
+    }
+
+    @objc func openMainWindow() {
+        if window == nil {
+            makeMainWindow()
+            webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(port)/")!))
+        }
+        window?.makeKeyAndOrderFront(nil)
+        NSApp.activate(ignoringOtherApps: true)
+    }
+
+    func makeMainWindow() {
         let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
         let w: CGFloat = min(1340, screenFrame.width - 60)
         let h: CGFloat = min(860, screenFrame.height - 60)
@@ -118,18 +180,24 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
             backing: .buffered,
             defer: false
         )
-        window.title = "灵钥 KeyGraph"
-        window.backgroundColor = NSColor(red: 0.957, green: 0.969, blue: 0.984, alpha: 1.0)
-        window.titlebarAppearsTransparent = false
+        window!.title = "灵钥 KeyGraph"
+        window!.backgroundColor = NSColor(red: 0.957, green: 0.969, blue: 0.984, alpha: 1.0)
+        window!.titlebarAppearsTransparent = false
+        window!.isReleasedWhenClosed = false
 
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "keygraphCopy")
-        webView = WKWebView(frame: window.contentView!.bounds, configuration: config)
+        webView = WKWebView(frame: window!.contentView!.bounds, configuration: config)
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
-        window.contentView?.addSubview(webView)
-        window.makeKeyAndOrderFront(nil)
-        NSApp.activate(ignoringOtherApps: true)
+        window!.contentView?.addSubview(webView)
+    }
+
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        setupMainMenu()
+        setupStatusItem()
+        startEmbeddedBackend()
+        openMainWindow()
 
         showBootCurtain()
         waitBackendLockAndLoad(attempt: 0)
@@ -177,10 +245,14 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(text, forType: .string)
         }
+        if message.name == "keygraphOpenMain" {
+            openMainWindow()
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        return true
+        // 主窗口关闭后保留顶部菜单栏图标，随时下拉快速搜索复制密码；右键图标可真正退出
+        return false
     }
 
     func applicationWillTerminate(_ notification: Notification) {

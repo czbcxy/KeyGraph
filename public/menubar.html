@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KeyGraph</title>
+<style>
+  :root { --accent:#0077ed; --border:#e3e8ef; --text:#101828; --muted:#98a2b3; }
+  * { box-sizing: border-box; margin: 0; }
+  html, body { height: 100%; }
+  body {
+    font-family: -apple-system, "PingFang SC", sans-serif;
+    background: #fff; color: var(--text); font-size: 13px;
+    display: flex; flex-direction: column; overflow: hidden;
+  }
+  .search-bar { padding: 10px 12px; border-bottom: 1px solid var(--border); }
+  .search-bar input {
+    width: 100%; border: 1px solid var(--border); border-radius: 8px;
+    padding: 7px 10px; font-size: 13px; outline: none;
+  }
+  .search-bar input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,119,237,.12); }
+  .list { flex: 1; overflow-y: auto; padding: 6px; }
+  .row { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; }
+  .row:hover { background: #f2f6fb; }
+  .mono {
+    width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 12px; font-weight: 700;
+  }
+  .meta { flex: 1; min-width: 0; }
+  .meta .t { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .meta .s { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .cp {
+    border: 1px solid var(--border); background: #fff; border-radius: 7px;
+    font-size: 11.5px; padding: 4px 9px; cursor: pointer; color: var(--accent); flex-shrink: 0;
+  }
+  .cp:hover { background: #eef6ff; border-color: var(--accent); }
+  .cp:disabled { color: var(--muted); cursor: default; }
+  .empty { padding: 30px 14px; text-align: center; color: var(--muted); }
+  .foot {
+    padding: 7px 12px; border-top: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    font-size: 11px; color: var(--muted);
+  }
+  .foot a { color: var(--accent); text-decoration: none; cursor: pointer; }
+  .auth { padding: 22px 16px; display: flex; flex-direction: column; gap: 10px; }
+  .auth input {
+    border: 1px solid var(--border); border-radius: 8px; padding: 8px 10px; font-size: 13px; outline: none;
+  }
+  .btn {
+    border: none; background: var(--accent); color: #fff; border-radius: 8px;
+    padding: 8px 10px; font-size: 13px; cursor: pointer;
+  }
+  .btn.ghost { background: #eef2f7; color: var(--text); }
+  .err { color: #d92d20; font-size: 12px; }
+  .toast {
+    position: fixed; left: 50%; bottom: 44px; transform: translateX(-50%);
+    background: rgba(16,24,40,.88); color: #fff; font-size: 12px;
+    padding: 6px 12px; border-radius: 8px; opacity: 0; transition: opacity .2s; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+  <div class="search-bar"><input id="q" placeholder="搜索网站、账号、邮箱…" autofocus /></div>
+  <div class="list" id="list"><div class="empty">加载中…</div></div>
+  <div class="foot">
+    <span id="stat"></span>
+    <a id="openMain">打开主窗口</a>
+  </div>
+  <div class="toast" id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+async function api(path, opt) {
+  const r = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt || {}));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || ('HTTP_' + r.status)); e.payload = j; throw e; }
+  return j;
+}
+function toast(msg) {
+  const t = $('toast'); t.textContent = msg; t.style.opacity = 1;
+  clearTimeout(t._h); t._h = setTimeout(() => { t.style.opacity = 0; }, 1600);
+}
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+
+let status = null;
+let prefs = { copyRequireAuth: true };
+let allNodes = null;          // /api/graph 节点（脱敏元数据）
+let hitIds = new Set();       // /api/accounts/lookup 明文用户名反查命中
+let seq = 0;
+let pwdVerify = null;         // 等待输入总密码完成验证的复制请求 { id }
+
+const AVATAR_COLORS = ['#e0435a','#0ea5e9','#f97316','#10b981','#8b5cf6','#0077ed','#e11d48','#0d9488'];
+function monoColor(t) { let h = 0; for (const c of String(t||'?')) h = (h*31 + c.charCodeAt(0)) >>> 0; return AVATAR_COLORS[h % AVATAR_COLORS.length]; }
+
+async function boot() {
+  status = await api('/api/status');
+  try { const p = await api('/api/prefs'); prefs = p.prefs || prefs; } catch (e) {}
+  if (!status.unlocked) return renderLocked();
+  await loadNodes();
+  renderList();
+}
+
+async function loadNodes() {
+  const g = await api('/api/graph');
+  allNodes = (g.graph && g.graph.nodes) || [];
+}
+
+function renderLocked() {
+  $('q').disabled = true;
+  $('stat').textContent = '金库已锁定';
+  $('list').innerHTML = `
+    <div class="auth">
+      <div style="font-weight:600;">灵钥已锁定</div>
+      <input type="password" id="mp" placeholder="输入总密码解锁" />
+      ${status.biometricAvailable ? '<button class="btn" id="bioBtn">使用 Touch ID 解锁</button>' : ''}
+      <button class="btn ghost" id="mpBtn">密码解锁</button>
+      <div class="err" id="authErr"></div>
+    </div>`;
+  $('mp').focus();
+  $('mpBtn').onclick = doPwdUnlock;
+  $('mp').onkeydown = (e) => { if (e.key === 'Enter') doPwdUnlock(); };
+  const bio = $('bioBtn');
+  if (bio) bio.onclick = doBioUnlock;
+}
+
+async function doPwdUnlock() {
+  $('authErr').textContent = '';
+  try {
+    await api('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ masterPassword: $('mp').value }) });
+    status.unlocked = true;
+    $('q').disabled = false;
+    $('stat').textContent = '';
+    await loadNodes();
+    renderList();
+  } catch (e) { $('authErr').textContent = e.message; }
+}
+
+async function doBioUnlock() {
+  try {
+    await api('/api/vault/biometric-unlock', { method: 'POST', body: '{}' });
+    status.unlocked = true;
+    $('q').disabled = false;
+    $('stat').textContent = '';
+    await loadNodes();
+    renderList();
+  } catch (e) {
+    const p = e.payload || {};
+    if (!p.fallbackPassword) $('authErr').textContent = e.message;
+  }
+}
+
+function query() { return $('q').value.trim().toLowerCase(); }
+
+async function onInput() {
+  const mySeq = ++seq;
+  const q = query();
+  if (!q) { hitIds = new Set(); renderList(); return; }
+  renderList();  // 先用本地脱敏字段即时过滤
+  await new Promise((r) => setTimeout(r, 220));
+  if (mySeq !== seq) return;
+  try {
+    const r = await api('/api/accounts/lookup?q=' + encodeURIComponent($('q').value.trim()));
+    if (mySeq !== seq) return;
+    hitIds = new Set((r.matches || []).map((m) => m.id));
+  } catch (e) { if (mySeq === seq) hitIds = new Set(); }
+  renderList();
+}
+
+const byTimeDesc = (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+function filtered() {
+  const q = query();
+  if (!allNodes) return [];
+  if (!q) return allNodes.filter((n) => n.hasSecret).sort(byTimeDesc).slice(0, 60);
+  return allNodes.filter((n) =>
+    `${n.title} ${n.identifierHint} ${n.domain} ${n.notes}`.toLowerCase().includes(q) || hitIds.has(n.id)
+  ).sort(byTimeDesc).slice(0, 80);
+}
+
+function renderList() {
+  const rows = filtered();
+  $('stat').textContent = query() ? `${rows.length} 项` : `${rows.length} 条可用`;
+  if (!rows.length) {
+    $('list').innerHTML = '<div class="empty">暂无匹配记录</div>';
+    return;
+  }
+  $('list').innerHTML = rows.map((n) => `
+    <div class="row">
+      <div class="mono" style="background:${monoColor(n.title)};">${esc((n.title || '?').slice(0, 1).toUpperCase())}</div>
+      <div class="meta">
+        <div class="t">${esc(n.title)}</div>
+        <div class="s">${esc(n.identifierHint || n.domain || '')}</div>
+      </div>
+      ${n.hasSecret
+        ? `<button class="cp" data-id="${n.id}">复制密码</button>`
+        : '<span class="s" style="color:var(--muted);font-size:11px;">无密码</span>'}
+    </div>`).join('');
+  for (const b of document.querySelectorAll('.cp')) {
+    b.onclick = () => copyPassword(b.dataset.id, b);
+  }
+}
+
+async function copyPassword(id, btn) {
+  btn.disabled = true;
+  try {
+    if (prefs.copyRequireAuth) {
+      try {
+        await api('/api/vault/verify', { method: 'POST', body: '{}' });
+      } catch (e) {
+        const p = e.payload || {};
+        if (p.fallbackPassword) { await verifyByPassword(id, btn); return; }
+        throw e;
+      }
+    }
+    await revealAndCopy(id, btn);
+  } catch (e) {
+    toast(e.message || '验证失败');
+    btn.disabled = false;
+  }
+}
+
+function verifyByPassword(id, btn) {
+  return new Promise((resolve) => {
+    pwdVerify = { id, btn, resolve };
+    const box = $('list');
+    const bar = document.createElement('div');
+    bar.className = 'auth'; bar.id = 'verifyBar';
+    bar.innerHTML = `
+      <div style="font-weight:600;">输入总密码以复制</div>
+      <input type="password" id="vmp" placeholder="总密码" />
+      <div style="display:flex;gap:8px;">
+        <button class="btn" id="vok" style="flex:1;">验证并复制</button>
+        <button class="btn ghost" id="vcancel" style="flex:1;">取消</button>
+      </div>
+      <div class="err" id="verr"></div>`;
+    box.prepend(bar);
+    $('vmp').focus();
+    $('vcancel').onclick = () => { bar.remove(); btn.disabled = false; resolve(); };
+    const go = async () => {
+      $('verr').textContent = '';
+      try {
+        await api('/api/vault/verify', { method: 'POST', body: JSON.stringify({ masterPassword: $('vmp').value }) });
+        bar.remove();
+        await revealAndCopy(id, btn);
+        resolve();
+      } catch (e) { $('verr').textContent = e.message; }
+    };
+    $('vok').onclick = go;
+    $('vmp').onkeydown = (e) => { if (e.key === 'Enter') go(); };
+  });
+}
+
+async function revealAndCopy(id, btn) {
+  const r = await api('/api/reveal/' + encodeURIComponent(id), {
+    method: 'POST', body: JSON.stringify({ copyField: 'primary' }),
+  });
+  const label = r.copied ? '已复制 ✓' : '已获取';
+  toast(r.copied ? '密码已复制到剪贴板' : '已获取密码（剪贴板写入失败）');
+  btn.textContent = label;
+  setTimeout(() => { btn.textContent = '复制密码'; btn.disabled = false; }, 1200);
+}
+
+$('q').addEventListener('input', onInput);
+$('openMain').onclick = () => {
+  try { window.webkit.messageHandlers.keygraphOpenMain.postMessage('open'); } catch (e) {}
+};
+boot().catch((e) => { $('list').innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>
