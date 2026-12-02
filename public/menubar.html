@@ -32,10 +32,11 @@
   .meta .s { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cp {
     border: 1px solid var(--border); background: #fff; border-radius: 7px;
-    font-size: 11.5px; padding: 4px 9px; cursor: pointer; color: var(--accent); flex-shrink: 0;
+    font-size: 11.5px; padding: 4px 8px; cursor: pointer; color: var(--accent); flex-shrink: 0;
   }
   .cp:hover { background: #eef6ff; border-color: var(--accent); }
   .cp:disabled { color: var(--muted); cursor: default; }
+  .cp-btns { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
   .empty { padding: 30px 14px; text-align: center; color: var(--muted); }
   .foot {
     padding: 7px 12px; border-top: 1px solid var(--border);
@@ -192,36 +193,42 @@ function renderList() {
         <div class="s">${esc(n.identifierHint || n.domain || '')}</div>
       </div>
       ${n.hasSecret
-        ? `<button class="cp" data-id="${n.id}">复制密码</button>`
+        ? `<div class="cp-btns">
+            <button class="cp cp-user" data-id="${n.id}">复制账号</button>
+            <button class="cp cp-pw" data-id="${n.id}">复制密码</button>
+          </div>`
         : '<span class="s" style="color:var(--muted);font-size:11px;">无密码</span>'}
     </div>`).join('');
-  for (const b of document.querySelectorAll('.cp')) {
-    b.onclick = () => copyPassword(b.dataset.id, b);
+  for (const b of document.querySelectorAll('.cp-pw')) {
+    b.onclick = () => copySecret(b.dataset.id, 'primary', b, '密码');
+  }
+  for (const b of document.querySelectorAll('.cp-user')) {
+    b.onclick = () => copySecret(b.dataset.id, 'username', b, '账号');
   }
 }
 
-async function copyPassword(id, btn) {
+async function copySecret(id, field, btn, label) {
   btn.disabled = true;
   try {
-    if (prefs.copyRequireAuth) {
+    if (field === 'primary' && prefs.copyRequireAuth) {
       try {
         await api('/api/vault/verify', { method: 'POST', body: '{}' });
       } catch (e) {
         const p = e.payload || {};
-        if (p.fallbackPassword) { await verifyByPassword(id, btn); return; }
+        if (p.fallbackPassword) { await verifyByPassword(id, field, btn, label); return; }
         throw e;
       }
     }
-    await revealAndCopy(id, btn);
+    await revealAndCopy(id, field, btn, label);
   } catch (e) {
     toast(e.message || '验证失败');
     btn.disabled = false;
   }
 }
 
-function verifyByPassword(id, btn) {
+function verifyByPassword(id, field, btn, label) {
   return new Promise((resolve) => {
-    pwdVerify = { id, btn, resolve };
+    pwdVerify = { id, field, btn, label, resolve };
     const box = $('list');
     const bar = document.createElement('div');
     bar.className = 'auth'; bar.id = 'verifyBar';
@@ -241,7 +248,7 @@ function verifyByPassword(id, btn) {
       try {
         await api('/api/vault/verify', { method: 'POST', body: JSON.stringify({ masterPassword: $('vmp').value }) });
         bar.remove();
-        await revealAndCopy(id, btn);
+        await revealAndCopy(id, field, btn, label);
         resolve();
       } catch (e) { $('verr').textContent = e.message; }
     };
@@ -250,14 +257,13 @@ function verifyByPassword(id, btn) {
   });
 }
 
-async function revealAndCopy(id, btn) {
+async function revealAndCopy(id, field, btn, label) {
   const r = await api('/api/reveal/' + encodeURIComponent(id), {
-    method: 'POST', body: JSON.stringify({ copyField: 'primary' }),
+    method: 'POST', body: JSON.stringify({ copyField: field }),
   });
-  const label = r.copied ? '已复制 ✓' : '已获取';
-  toast(r.copied ? '密码已复制到剪贴板' : '已获取密码（剪贴板写入失败）');
-  btn.textContent = label;
-  setTimeout(() => { btn.textContent = '复制密码'; btn.disabled = false; }, 1200);
+  toast(r.copied ? `${label}已复制到剪贴板` : `已获取${label}（剪贴板写入失败）`);
+  btn.textContent = r.copied ? '已复制 ✓' : '已获取';
+  setTimeout(() => { btn.textContent = `复制${label}`; btn.disabled = false; }, 1200);
 }
 
 $('q').addEventListener('input', onInput);
