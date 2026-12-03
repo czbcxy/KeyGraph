@@ -8,6 +8,15 @@ const { KeyGraphVault, EDGE_RELATIONS, RELATION_LABELS, seedDemoGraph } = requir
 const { execWithEnv, BrowserFillBroker } = require('./core/broker');
 const { generateTOTP } = require('./core/totp');
 const { syncVaultWithRelay } = require('./core/sync');
+const {
+  getLanAddresses,
+  discoverNearbyPeers,
+  removeTrustedPeer,
+  pairNearbyPeer,
+  pullNearbyPreview,
+  mergeNearbyPeer,
+  startMacNearbyResponder,
+} = require('./core/nearby-sync');
 const { detectIntent, ingestSmartFragments, answerSmartQuery } = require('./core/smart-ai');
 const { AiLeaseManager } = require('./core/lease');
 const { parseBrowserCsv, scanDownloadsForBrowserCsv, syncAndDedupePasswords } = require('./core/browser-sync');
@@ -92,6 +101,8 @@ function createKeyGraphServer(opts = {}) {
   const leaseMgr = new AiLeaseManager();
   let lastDeletedBatch = [];
   let pendingEnrollCreds = null;
+  const manualNearbyPeers = new Map();
+  const macResponder = opts.disableNearbyResponder ? null : startMacNearbyResponder(vault, opts.nearbyPort != null ? opts.nearbyPort : 4178);
 
   const server = http.createServer(async (req, res) => {
     if (req.method === 'OPTIONS') return sendJson(res, 200, { ok: true });
@@ -345,8 +356,9 @@ function createKeyGraphServer(opts = {}) {
       }
 
       if (req.method === 'GET' && pathname === '/api/graph') {
+        const unmask = urlObj.searchParams.get('unmask') === '1';
         return sendJson(res, 200, {
-          graph: vault.getGraph(),
+          graph: vault.getGraph({ unmask }),
           blacklist: vault.getBlacklist(),
           canUndoCount: lastDeletedBatch.length,
           audit: vault.securityAudit(),
@@ -496,6 +508,55 @@ function createKeyGraphServer(opts = {}) {
         return sendJson(res, 200, { ok: true, result });
       }
 
+      // 近场同步（零公网 · 局域网/热点 Bonjour 自动发现 + 拉取预览 + 双向 CRDT 合并）
+      if (req.method === 'GET' && pathname === '/api/nearby/discover') {
+        const peers = await discoverNearbyPeers(vault, Array.from(manualNearbyPeers.values()));
+        return sendJson(res, 200, {
+          ok: true,
+          peers,
+          lanAddresses: getLanAddresses(),
+          port,
+          macPairCode: macResponder ? macResponder.pairCode : '',
+          macLanPort: macResponder ? macResponder.lanPort : 4178,
+        });
+      }
+      if (req.method === 'POST' && pathname === '/api/nearby/register') {
+        const body = await readBody(req);
+        if (!body.host || !body.port) return sendJson(res, 400, { error: 'MISSING_PEER_ADDRESS' });
+        const devId = String(body.deviceId || `lan_${body.host}_${body.port}`);
+        manualNearbyPeers.set(devId, {
+          deviceId: devId,
+          name: String(body.name || '附近手机'),
+          platform: String(body.platform || 'mobile'),
+          host: String(body.host).trim(),
+          port: Number(body.port),
+          via: 'lan',
+        });
+        return sendJson(res, 200, { ok: true, deviceId: devId });
+      }
+      if (req.method === 'POST' && pathname === '/api/nearby/pair') {
+        const body = await readBody(req);
+        const out = await pairNearbyPeer(vault, body);
+        return sendJson(res, 200, out);
+      }
+      if (req.method === 'POST' && pathname === '/api/nearby/pull') {
+        const body = await readBody(req);
+        const out = await pullNearbyPreview(vault, body);
+        return sendJson(res, 200, out);
+      }
+      if (req.method === 'POST' && pathname === '/api/nearby/merge') {
+        const body = await readBody(req);
+        const out = await mergeNearbyPeer(vault, body);
+        return sendJson(res, 200, out);
+      }
+      if (req.method === 'POST' && pathname === '/api/nearby/remove') {
+        const body = await readBody(req);
+        const id = String(body.deviceId || '');
+        manualNearbyPeers.delete(id);
+        const out = removeTrustedPeer(vault, id);
+        return sendJson(res, 200, { ok: true, ...out });
+      }
+
       if (req.method === 'GET' && pathname === '/api/accounts/lookup') {
         const out = vault.findNodesByAccount(urlObj.searchParams.get('q') || '');
         return sendJson(res, 200, { ok: true, ...out });
@@ -504,6 +565,10 @@ function createKeyGraphServer(opts = {}) {
       if (req.method === 'POST' && pathname === '/api/nodes') {
         const body = await readBody(req);
         const node = vault.addNode(body);
+        if (node && node.kind === 'account') {
+          const rawUser = String((body.secret && body.secret.username) || body.identifierHint || '').trim();
+          vault._ensureIdentityForAccount(node.id, rawUser);
+        }
         return sendJson(res, 200, { ok: true, node });
       }
 
@@ -550,6 +615,11 @@ function createKeyGraphServer(opts = {}) {
         const body = await readBody(req);
         const out = vault.removeBlacklist(body.pattern || '');
         return sendJson(res, 200, { ok: true, out });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/nodes/update-notes') {
+        const body = await readBody(req);
+        return sendJson(res, 200, vault.updateNodeNotes(body.id, body.notes));
       }
 
       if (req.method === 'DELETE' && pathname.startsWith('/api/nodes/')) {
@@ -607,6 +677,10 @@ function createKeyGraphServer(opts = {}) {
     } catch (err) {
       sendJson(res, 400, { error: err.message || 'SERVER_ERROR' });
     }
+  });
+
+  server.on('close', () => {
+    if (macResponder) macResponder.close();
   });
 
   return { server, port, host, vault };

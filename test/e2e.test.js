@@ -421,6 +421,115 @@ async function runMcpRpcTest(vaultPath, masterPassword, secretKey, secretNodeId)
       assert.strictEqual(clipRes.copied, true, '服务端应能写入系统剪贴板');
       const { execFileSync } = require('child_process');
       assert.strictEqual(execFileSync('/usr/bin/pbpaste', { encoding: 'utf8' }), 'kg-clip-test-2026');
+
+      // 25. 浏览器插件实时登录同步（chrome_live -> extension 来源标记与最新收录排序）
+      const extSyncRes = await fetch(`http://127.0.0.1:${appPort}/api/browser-sync/import`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          entries: [{
+            title: 'Linear',
+            domain: 'linear.app',
+            url: 'https://linear.app/login',
+            username: 'dev@acme.io',
+            password: 'Linear#2026',
+            source: 'chrome_live',
+            browserName: 'Edge',
+            liveVerified: true,
+            capturedAt: Date.now(),
+          }],
+        }),
+      }).then((r) => r.json());
+      assert.strictEqual(extSyncRes.summary.created, 1);
+      const graphAfterExt = await fetch(`http://127.0.0.1:${appPort}/api/graph`).then((r) => r.json());
+      const linearNode = graphAfterExt.graph.nodes.find((n) => n.domain === 'linear.app');
+      assert(linearNode, '浏览器插件登录的新账号应同步入库');
+      assert.strictEqual(linearNode.lastSource, 'extension', '来自 chrome_live 的记录应标为 extension 来源');
+      assert.strictEqual(linearNode.lastSourceDetail, 'Edge 浏览器插件 (KeyGraph)', '应明确记录收集该账号的浏览器插件名');
+      assert(linearNode.lastSourceAt > 0, '应记录最近来源时间戳');
+
+      // 26. 零公网近场发现 + 配对 + 拉取差异预览 + 双向 CRDT 合并（Android/iOS 通用）
+      const http = require('http');
+      const phoneVaultPath = path.join(tmpDir, 'phone-vault.kg.json');
+      // 模拟用户同一套密钥体系的手机端：共享同一个密钥信封，各自独立离线增删改
+      const macRaw = JSON.parse(fs.readFileSync(bioVaultPath, 'utf8'));
+      fs.writeFileSync(phoneVaultPath, JSON.stringify({
+        schemaVersion: 1, createdAt: Date.now(), updatedAt: Date.now(),
+        envelope: macRaw.envelope, nodes: [], edges: [], drafts: [], auditLogs: [],
+      }), 'utf8');
+      const phoneVault = new KeyGraphVault(phoneVaultPath);
+      phoneVault.unlock('BioPass#2026', initRes.secretKey);
+      phoneVault.addNode({ kind: 'account', title: '手机端新增小红书', domain: 'xiaohongshu.com', secret: { username: 'me@163.com', password: 'xhs' } });
+      let phoneAppliedCount = 0;
+      const phonePeerSrv = http.createServer((req, res) => {
+        let b = '';
+        req.on('data', (c) => { b += c; });
+        req.on('end', () => {
+          const data = b ? JSON.parse(b) : {};
+          res.writeHead(200, { 'Content-Type': 'application/json' });
+          if (req.url === '/api/nearby/pair-ack') {
+            if (data.pairCode !== '654321') { res.statusCode = 403; return res.end(JSON.stringify({ ok: false, error: '配对码错误' })); }
+            return res.end(JSON.stringify({ ok: true, deviceId: 'phone_ios_01', name: '我的 iPhone', platform: 'iOS', peerToken: 'tok_phone_01' }));
+          }
+          if (req.url === '/api/nearby/snapshot') {
+            if (data.peerToken !== 'tok_phone_01') { res.statusCode = 401; return res.end(JSON.stringify({ error: 'UNAUTHORIZED_PEER' })); }
+            return res.end(JSON.stringify({ deviceId: 'phone_ios_01', name: '我的 iPhone', platform: 'iOS', nodes: phoneVault.raw.nodes, edges: phoneVault.raw.edges }));
+          }
+          if (req.url === '/api/nearby/apply') {
+            if (data.peerToken !== 'tok_phone_01') { res.statusCode = 401; return res.end(JSON.stringify({ error: 'UNAUTHORIZED_PEER' })); }
+            phoneVault.raw.nodes = data.nodes;
+            phoneVault.raw.edges = data.edges;
+            phoneVault._persist();
+            phoneAppliedCount = phoneVault.getGraph().nodes.length;
+            return res.end(JSON.stringify({ ok: true }));
+          }
+          res.end('{}');
+        });
+      });
+      await new Promise((r) => phonePeerSrv.listen(0, '127.0.0.1', r));
+      const phonePort = phonePeerSrv.address().port;
+      try {
+        await fetch(`http://127.0.0.1:${appPort}/api/nearby/register`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: 'phone_ios_01', name: '我的 iPhone', platform: 'iOS', host: '127.0.0.1', port: phonePort }),
+        });
+        const disc = await fetch(`http://127.0.0.1:${appPort}/api/nearby/discover`).then((r) => r.json());
+        assert(disc.peers.some((p) => p.deviceId === 'phone_ios_01'), '应发现附近的手机设备');
+
+        const pairRes = await fetch(`http://127.0.0.1:${appPort}/api/nearby/pair`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: 'phone_ios_01', name: '我的 iPhone', platform: 'iOS', host: '127.0.0.1', port: phonePort, pairCode: '654321' }),
+        }).then((r) => r.json());
+        assert.strictEqual(pairRes.ok, true, '6 位配对码应配对成功');
+
+        const pullRes = await fetch(`http://127.0.0.1:${appPort}/api/nearby/pull`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: 'phone_ios_01', host: '127.0.0.1', port: phonePort }),
+        }).then((r) => r.json());
+        assert.strictEqual(pullRes.diff.phoneOnlyCount, 1, '应识别出手机新增的 1 条记录');
+        assert(pullRes.diff.macOnlyCount >= 1, '应识别出电脑新增的记录');
+
+        const mergeRes = await fetch(`http://127.0.0.1:${appPort}/api/nearby/merge`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: 'phone_ios_01', host: '127.0.0.1', port: phonePort }),
+        }).then((r) => r.json());
+        assert.strictEqual(mergeRes.ok, true);
+        assert.strictEqual(phoneAppliedCount, mergeRes.totalNodes, '双向合并后手机与电脑记录数应完全一致');
+
+        const pubBlock = await fetch(`http://127.0.0.1:${appPort}/api/nearby/pull`, {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ host: '8.8.8.8', port: 4179 }),
+        });
+        assert.strictEqual(pubBlock.status, 400, '近场同步必须严格拦截公网 IP');
+      } finally {
+        phonePeerSrv.close();
+      }
+
+      // 27. 自动补全常用网址中文名（www.bilibili.com -> 哔哩哔哩 (B站) 等）
+      const { resolveSiteTitle } = require('../src/core/site-names');
+      assert.strictEqual(resolveSiteTitle('www.bilibili.com', 'www.bilibili.com'), '哔哩哔哩 (B站)');
+      assert.strictEqual(resolveSiteTitle('www.amazon.cn', 'www.amazon.cn'), '亚马逊中国');
+      assert.strictEqual(resolveSiteTitle('passport.jd.com', 'passport.jd.com'), '京东');
     } finally {
       deleteKeychainCredentials(bioVaultPath);
       delete process.env.KEYGRAPH_TEST_MODE;

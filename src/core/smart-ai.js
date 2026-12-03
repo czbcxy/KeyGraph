@@ -234,10 +234,12 @@ async function ingestSmartFragments(vault, rawText, aiConfig) {
         has2FA: typeof item.has2FA === 'boolean' ? item.has2FA : undefined,
         notesAppend: item.notes,
         secretPatch: item.secret || null,
+        source: 'text',
       });
       mode = 'merged';
     } else {
       targetNode = vault.addNode({
+        source: 'text',
         kind: item.kind || 'account',
         subType: item.subType || 'website',
         title: item.title,

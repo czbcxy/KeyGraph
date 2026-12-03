@@ -1,7 +1,7 @@
 import Cocoa
 import WebKit
 
-class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScriptMessageHandler {
+class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     var window: NSWindow?
     var webView: WKWebView!
     var serverProc: Process?
@@ -104,11 +104,40 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
 
     // ==================== 顶部菜单栏常驻图标 + 快速搜索下拉 ====================
 
+    var keepAliveInBackground: Bool {
+        get { UserDefaults.standard.bool(forKey: "kg_keep_alive_bg") }
+        set { UserDefaults.standard.set(newValue, forKey: "kg_keep_alive_bg") }
+    }
+
+    func createMenuBarKeyIcon() -> NSImage {
+        let size = NSSize(width: 18, height: 18)
+        let img = NSImage(size: size, flipped: true) { rect in
+            let scale = rect.width / 24.0
+            let path = NSBezierPath()
+            path.lineWidth = 2.0 * scale
+            path.lineCapStyle = .round
+            path.lineJoinStyle = .round
+
+            // 与应用内左上角完全一致的小钥匙线条图案
+            path.appendOval(in: NSRect(x: (7.5 - 5.2) * scale, y: (15.5 - 5.2) * scale, width: 10.4 * scale, height: 10.4 * scale))
+            path.move(to: NSPoint(x: 21.0 * scale, y: 2.5 * scale))
+            path.line(to: NSPoint(x: 11.4 * scale, y: 12.1 * scale))
+            path.move(to: NSPoint(x: 15.8 * scale, y: 7.7 * scale))
+            path.line(to: NSPoint(x: 18.6 * scale, y: 10.5 * scale))
+            path.line(to: NSPoint(x: 21.6 * scale, y: 7.5 * scale))
+            path.line(to: NSPoint(x: 18.8 * scale, y: 4.7 * scale))
+            NSColor.black.setStroke()
+            path.stroke()
+            return true
+        }
+        img.isTemplate = true
+        return img
+    }
+
     func setupStatusItem() {
         statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
         if let btn = statusItem.button {
-            btn.image = NSImage(systemSymbolName: "key.fill", accessibilityDescription: "KeyGraph")
-            btn.image?.size = NSSize(width: 16, height: 16)
+            btn.image = createMenuBarKeyIcon()
             btn.sendAction(on: [.leftMouseUp, .rightMouseUp])
             btn.action = #selector(statusItemClicked(_:))
             btn.target = self
@@ -118,11 +147,18 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
         popover.contentSize = NSSize(width: 360, height: 470)
     }
 
+    @objc func toggleKeepAliveMenu(_ sender: NSMenuItem) {
+        keepAliveInBackground = !keepAliveInBackground
+    }
+
     @objc func statusItemClicked(_ sender: AnyObject?) {
         guard let event = NSApp.currentEvent else { return }
         if event.type == .rightMouseUp {
             let menu = NSMenu()
             menu.addItem(withTitle: "打开主窗口", action: #selector(openMainWindow), keyEquivalent: "")
+            let keepItem = NSMenuItem(title: "关闭窗口后后台常驻", action: #selector(toggleKeepAliveMenu(_:)), keyEquivalent: "")
+            keepItem.state = keepAliveInBackground ? .on : .off
+            menu.addItem(keepItem)
             menu.addItem(NSMenuItem.separator())
             menu.addItem(withTitle: "退出 KeyGraph", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
             statusItem.menu = menu
@@ -187,9 +223,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
 
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "keygraphCopy")
+        config.userContentController.add(self, name: "keygraphKeepAlive")
+        config.userContentController.add(self, name: "keygraphDictation")
         webView = WKWebView(frame: window!.contentView!.bounds, configuration: config)
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
+        webView.uiDelegate = self
         window!.contentView?.addSubview(webView)
     }
 
@@ -248,11 +287,68 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKScri
         if message.name == "keygraphOpenMain" {
             openMainWindow()
         }
+        if message.name == "keygraphKeepAlive", let on = message.body as? Bool {
+            keepAliveInBackground = on
+        }
+        if message.name == "keygraphDictation" {
+            DispatchQueue.main.async {
+                self.window?.makeFirstResponder(self.webView)
+                NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+            }
+        }
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptAlertPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping () -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "灵钥 KeyGraph"
+        alert.informativeText = message
+        alert.addButton(withTitle: "好")
+        alert.runModal()
+        completionHandler()
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptConfirmPanelWithMessage message: String, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (Bool) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "灵钥 KeyGraph"
+        alert.informativeText = message
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+        completionHandler(alert.runModal() == .alertFirstButtonReturn)
+    }
+
+    func webView(_ webView: WKWebView, runJavaScriptTextInputPanelWithPrompt prompt: String, defaultText: String?, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping (String?) -> Void) {
+        let alert = NSAlert()
+        alert.messageText = "灵钥 KeyGraph"
+        alert.informativeText = prompt
+        alert.addButton(withTitle: "确定")
+        alert.addButton(withTitle: "取消")
+        let tf = NSTextField(frame: NSRect(x: 0, y: 0, width: 260, height: 24))
+        tf.stringValue = defaultText ?? ""
+        alert.accessoryView = tf
+        if alert.runModal() == .alertFirstButtonReturn {
+            completionHandler(tf.stringValue)
+        } else {
+            completionHandler(nil)
+        }
+    }
+
+    func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo, completionHandler: @escaping ([URL]?) -> Void) {
+        let panel = NSOpenPanel()
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = parameters.allowsDirectories
+        panel.allowsMultipleSelection = parameters.allowsMultipleSelection
+        if let win = window {
+            panel.beginSheetModal(for: win) { resp in
+                completionHandler(resp == .OK ? panel.urls : nil)
+            }
+        } else {
+            completionHandler(panel.runModal() == .OK ? panel.urls : nil)
+        }
     }
 
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // 主窗口关闭后保留顶部菜单栏图标，随时下拉快速搜索复制密码；右键图标可真正退出
-        return false
+        // 默认关闭主窗口即完全退出；仅当用户勾选「关闭窗口后后台常驻」时才留驻顶部菜单栏
+        return !keepAliveInBackground
     }
 
     func applicationWillTerminate(_ notification: Notification) {

@@ -10,6 +10,7 @@ const {
   unlockKeyEnvelope,
   passwordFingerprint,
 } = require('./crypto');
+const { resolveSiteTitle, lookupFriendlySiteName, isRawOrGenericTitle } = require('./site-names');
 
 const NODE_KINDS = ['identity', 'account', 'secret', 'payment', 'mfa', 'device', 'agent'];
 const EDGE_RELATIONS = [
@@ -59,6 +60,15 @@ function normalizeBlockPattern(raw) {
   return s.trim();
 }
 
+function tryDecrypt(key, enc, fallback = null) {
+  if (!enc) return fallback;
+  try {
+    return decryptAESGCM(key, enc);
+  } catch (e) {
+    return fallback;
+  }
+}
+
 class KeyGraphVault {
   constructor(vaultPath) {
     this.vaultPath = vaultPath;
@@ -99,6 +109,7 @@ class KeyGraphVault {
       const keys = unlockKeyEnvelope(raw.envelope, masterPassword, secretKey);
       this.raw = raw;
       this.keys = keys;
+      this.enrichExistingSiteTitles();
       return true;
     } catch (e) {
       throw new Error('INVALID_CREDENTIALS');
@@ -107,6 +118,27 @@ class KeyGraphVault {
 
   lock() {
     this.keys = null;
+  }
+
+  // 自动将历史裸域名记录（如 www.bilibili.com / www.amazon.cn）补全为易懂的中文网站名
+  enrichExistingSiteTitles() {
+    if (!this.isUnlocked()) return 0;
+    let updated = 0;
+    for (const rec of this.raw.nodes || []) {
+      if (rec.deleted) continue;
+      try {
+        const meta = decryptAESGCM(this.keys.graphKey, rec.graphMetaEnc);
+        if (!isRawOrGenericTitle(meta.title, meta.domain)) continue;
+        const friendly = lookupFriendlySiteName(meta.domain || meta.title);
+        if (friendly && friendly !== meta.title) {
+          meta.title = friendly;
+          rec.graphMetaEnc = encryptAESGCM(this.keys.graphKey, meta);
+          updated++;
+        }
+      } catch (e) {}
+    }
+    if (updated > 0) this._persist();
+    return updated;
   }
 
   _requireUnlocked() {
@@ -121,7 +153,7 @@ class KeyGraphVault {
 
   // ==================== 节点与边 CRUD ====================
 
-  addNode({ kind, title, subType, identifierHint, domain, loginMethod, envVar, tags, notes, hasPhone, has2FA, secret, allowBlocked }) {
+  addNode({ kind, title, subType, identifierHint, domain, loginMethod, envVar, tags, notes, hasPhone, has2FA, secret, allowBlocked, source, sourceDetail }) {
     this._requireUnlocked();
     if (!allowBlocked && this.isDomainBlocked(domain, title)) {
       throw new Error('该网址已在屏蔽名单中，已自动拦截不予加入');
@@ -130,8 +162,11 @@ class KeyGraphVault {
     const id = newId(safeKind.slice(0, 3));
 
     const pwHash = secret && secret.password ? passwordFingerprint(this.keys.graphKey, secret.password) : '';
+    const resolvedTitle = safeKind === 'account' || domain
+      ? resolveSiteTitle(domain || title, title)
+      : String(title || '未命名节点').trim();
     const graphMeta = {
-      title: String(title || '未命名节点').trim(),
+      title: resolvedTitle,
       subType: String(subType || '').trim(),
       identifierHint: maskIdentifier(identifierHint || (secret && secret.username) || ''),
       domain: String(domain || '').trim().toLowerCase(),
@@ -141,6 +176,11 @@ class KeyGraphVault {
       notes: String(notes || '').trim(),
       hasPhone: !!hasPhone,
       has2FA: !!has2FA,
+      source: String(source || 'manual'),
+      sourceDetail: String(sourceDetail || ''),
+      lastSource: String(source || 'manual'),
+      lastSourceDetail: String(sourceDetail || ''),
+      lastSourceAt: Date.now(),
       pwHash,
       hasTotp: !!(secret && secret.totpSeed),
       hasSecret: !!(secret && (secret.password || secret.apiKey || secret.recoveryCodes || secret.totpSeed)),
@@ -159,6 +199,59 @@ class KeyGraphVault {
     this.raw.nodes.push(record);
     this._persist();
     return Object.assign({ id, kind: safeKind }, graphMeta);
+  }
+
+  _ensureIdentityForAccount(accountNodeId, rawUser) {
+    const u = String(rawUser || '').trim();
+    if (!u || u.includes('***')) return;
+    const isEmail = u.includes('@');
+    const isPhone = /^1\d{10}$/.test(u);
+    if (!isEmail && !isPhone) return;
+
+    const uLow = u.toLowerCase();
+    const maskedLow = maskIdentifier(u).toLowerCase();
+    let identityId = null;
+
+    for (const rec of this.raw.nodes) {
+      if (rec.deleted || rec.kind !== 'identity') continue;
+      const meta = tryDecrypt(this.keys.graphKey, rec.graphMetaEnc);
+      if (!meta) continue;
+      let secUser = '';
+      if (rec.secretBlobEnc) {
+        const sec = tryDecrypt(this.keys.secretKey, rec.secretBlobEnc);
+        secUser = String((sec && sec.username) || '').trim().toLowerCase();
+      }
+      const hintLow = String(meta.identifierHint || '').trim().toLowerCase();
+      if (secUser === uLow || hintLow === uLow || hintLow === maskedLow) {
+        identityId = rec.id;
+        break;
+      }
+    }
+
+    if (!identityId) {
+      const title = isPhone ? `手机号 (${u.slice(-4)})` : `邮箱 (${u.split('@')[1]})`;
+      const created = this.addNode({
+        kind: 'identity',
+        subType: isPhone ? 'phone' : 'email',
+        title,
+        identifierHint: u,
+        tags: ['自动归类'],
+        notes: '收录账号时自动归类',
+        hasPhone: isPhone,
+        secret: { username: u },
+      });
+      identityId = created.id;
+    }
+
+    const existsEdge = this.raw.edges.some((e) => !e.deleted && ((e.srcId === accountNodeId && e.dstId === identityId) || (e.srcId === identityId && e.dstId === accountNodeId)));
+    if (!existsEdge) {
+      this.addEdge({
+        srcId: accountNodeId,
+        dstId: identityId,
+        relation: isPhone ? 'BINDS_PHONE' : 'BINDS_EMAIL',
+        note: '收录自动归类',
+      });
+    }
   }
 
   batchCategorize(nodeIds, category) {
@@ -223,7 +316,7 @@ class KeyGraphVault {
   }
 
   // 智能增量合并：多次输入同一账号的碎片信息时自动补全字段、合并机密、追加备注不覆盖旧值
-  mergeNode(nodeId, { identifierHint, domain, loginMethod, hasPhone, has2FA, notesAppend, secretPatch }) {
+  mergeNode(nodeId, { identifierHint, domain, loginMethod, hasPhone, has2FA, notesAppend, secretPatch, source, sourceDetail }) {
     this._requireUnlocked();
     const rec = this.raw.nodes.find((x) => x.id === nodeId && !x.deleted);
     if (!rec) throw new Error('NODE_NOT_FOUND');
@@ -233,6 +326,15 @@ class KeyGraphVault {
 
     if (identifierHint && !meta.identifierHint) meta.identifierHint = maskIdentifier(identifierHint);
     if (domain && !meta.domain) meta.domain = String(domain).trim().toLowerCase();
+    if (isRawOrGenericTitle(meta.title, meta.domain)) {
+      const better = resolveSiteTitle(meta.domain || meta.title, meta.title);
+      if (better && better !== meta.title) meta.title = better;
+    }
+    if (source) {
+      meta.lastSource = String(source);
+      if (sourceDetail) meta.lastSourceDetail = String(sourceDetail);
+      meta.lastSourceAt = Date.now();
+    }
     if (loginMethod) meta.loginMethod = loginMethod;
     if (typeof hasPhone === 'boolean') meta.hasPhone = hasPhone;
     if (typeof has2FA === 'boolean') meta.has2FA = has2FA;
@@ -299,6 +401,7 @@ class KeyGraphVault {
     for (const rec of this.raw.nodes) {
       if (rec.deleted) continue;
       const meta = decryptAESGCM(this.keys.graphKey, rec.graphMetaEnc);
+      if (rec.kind === 'identity' && Array.isArray(meta.tags) && meta.tags.includes('自动归类')) continue;
       let username = '';
       let hit = false;
       if (rec.secretBlobEnc) {
@@ -325,6 +428,18 @@ class KeyGraphVault {
     this.appendAudit({ agentId: 'human_console', action: 'lookup_by_account', domainOrCmd: `${matches.length} 个结果`, decision: 'approved_human' });
     this._persist();
     return { query: String(query).trim(), matches };
+  }
+
+  updateNodeNotes(nodeId, notes) {
+    this._requireUnlocked();
+    const rec = this.raw.nodes.find((x) => x.id === nodeId && !x.deleted);
+    if (!rec) throw new Error('NODE_NOT_FOUND');
+    const meta = decryptAESGCM(this.keys.graphKey, rec.graphMetaEnc);
+    meta.notes = String(notes || '').trim();
+    rec.graphMetaEnc = encryptAESGCM(this.keys.graphKey, meta);
+    rec.updatedAt = Date.now();
+    this._persist();
+    return { ok: true, id: nodeId, notes: meta.notes };
   }
 
   deleteNode(nodeId) {
@@ -461,18 +576,55 @@ class KeyGraphVault {
   }
 
   // 获取脱敏图谱（L0：AI 与前端星图共用，绝对不含任何明文密码！）
-  getGraph() {
+  getGraph({ unmask = false } = {}) {
     this._requireUnlocked();
     const nodes = [];
+    const accKeyByNode = new Map();
+    const byAccount = new Map();
+    const byDomain = new Map();
+    const GENERIC_USERS = new Set(['admin', 'root', 'user', 'test', 'guest', 'administrator']);
+
     for (const n of this.raw.nodes) {
       if (n.deleted) continue;
-      const meta = decryptAESGCM(this.keys.graphKey, n.graphMetaEnc);
-      nodes.push(Object.assign({ id: n.id, kind: n.kind, createdAt: n.createdAt, updatedAt: n.updatedAt }, meta));
+      const meta = tryDecrypt(this.keys.graphKey, n.graphMetaEnc);
+      if (!meta) continue;
+      let fullUsername = '';
+      if (n.secretBlobEnc) {
+        const sec = tryDecrypt(this.keys.secretKey, n.secretBlobEnc);
+        fullUsername = String((sec && (sec.username || sec.email || sec.phone)) || '');
+      }
+      const resolvedUser = fullUsername || meta.identifierHint || '';
+      const nodeObj = Object.assign(
+        { id: n.id, kind: n.kind, createdAt: n.createdAt, updatedAt: n.updatedAt },
+        meta,
+        unmask ? { fullUsername: resolvedUser } : {}
+      );
+      nodes.push(nodeObj);
+
+      // 按完整账号（邮箱 / 手机号 / 非通用用户名）建立跨域名自动关联索引
+      const uNorm = resolvedUser.trim().toLowerCase();
+      const isEmailOrPhone = uNorm.includes('@') || /^1\d{10}$/.test(uNorm);
+      if (uNorm && !uNorm.includes('***') && (isEmailOrPhone || (uNorm.length >= 3 && !GENERIC_USERS.has(uNorm)))) {
+        accKeyByNode.set(n.id, { key: uNorm, isEmail: uNorm.includes('@'), isPhone: /^1\d{10}$/.test(uNorm) });
+        if (!byAccount.has(uNorm)) byAccount.set(uNorm, []);
+        byAccount.get(uNorm).push(nodeObj);
+      }
+
+      const dNorm = String(meta.domain || '').toLowerCase().replace(/^www\./, '').trim();
+      if (dNorm) {
+        if (!byDomain.has(dNorm)) byDomain.set(dNorm, []);
+        byDomain.get(dNorm).push(nodeObj);
+      }
     }
+
     const edges = [];
+    const seenPairs = new Set();
+    const pairKey = (a, b) => (a < b ? `${a}::${b}` : `${b}::${a}`);
+
     for (const e of this.raw.edges) {
       if (e.deleted) continue;
-      const meta = e.metaEnc ? decryptAESGCM(this.keys.graphKey, e.metaEnc) : { note: '' };
+      const meta = tryDecrypt(this.keys.graphKey, e.metaEnc, { note: '' });
+      seenPairs.add(pairKey(e.srcId, e.dstId));
       edges.push({
         id: e.id,
         srcId: e.srcId,
@@ -482,6 +634,52 @@ class KeyGraphVault {
         note: meta.note || '',
       });
     }
+
+    // 1) 同邮箱 / 同手机号 / 同账号名跨域名自动关联（优先挂接到 identity 邮箱/手机节点）
+    for (const [uNorm, group] of byAccount.entries()) {
+      if (group.length < 2) continue;
+      const hub = group.find((x) => x.kind === 'identity') || group[0];
+      const info = accKeyByNode.get(hub.id);
+      const rel = info && info.isEmail ? 'BINDS_EMAIL' : (info && info.isPhone ? 'BINDS_PHONE' : 'SAME_ACCOUNT');
+      const label = info && info.isEmail ? '同邮箱关联' : (info && info.isPhone ? '同手机关联' : '同账号名');
+      for (const peer of group) {
+        if (peer.id === hub.id) continue;
+        const pk = pairKey(peer.id, hub.id);
+        if (seenPairs.has(pk)) continue;
+        seenPairs.add(pk);
+        edges.push({
+          id: `auto_acc_${peer.id}_${hub.id}`,
+          srcId: peer.id,
+          dstId: hub.id,
+          relation: rel,
+          label,
+          note: `相同账号 ${uNorm}`,
+          auto: true,
+        });
+      }
+    }
+
+    // 2) 同域名下多个不同账号自动串联
+    for (const [dNorm, group] of byDomain.entries()) {
+      if (group.length < 2) continue;
+      const hub = group[0];
+      for (let i = 1; i < group.length; i++) {
+        const peer = group[i];
+        const pk = pairKey(peer.id, hub.id);
+        if (seenPairs.has(pk)) continue;
+        seenPairs.add(pk);
+        edges.push({
+          id: `auto_dom_${peer.id}_${hub.id}`,
+          srcId: peer.id,
+          dstId: hub.id,
+          relation: 'SAME_DOMAIN',
+          label: '同域名账号',
+          note: dNorm,
+          auto: true,
+        });
+      }
+    }
+
     return { nodes, edges };
   }
 
@@ -490,7 +688,8 @@ class KeyGraphVault {
     this._requireUnlocked();
     const n = this.raw.nodes.find((x) => x.id === nodeId && !x.deleted);
     if (!n || !n.secretBlobEnc) return null;
-    const secret = decryptAESGCM(this.keys.secretKey, n.secretBlobEnc);
+    const secret = tryDecrypt(this.keys.secretKey, n.secretBlobEnc);
+    if (!secret) return null;
     this.appendAudit(Object.assign({ targetNodeId: nodeId }, auditMeta || { agentId: 'human_ui', action: 'reveal_secret', decision: 'approved_human' }));
     return secret;
   }

@@ -96,4 +96,4 @@ async function syncVaultWithRelay(vault, relayBaseUrl) {
   };
 }
 
-module.exports = { deriveSyncIdentity, syncVaultWithRelay };
+module.exports = { deriveSyncIdentity, syncVaultWithRelay, mergeEncryptedList, postJson };

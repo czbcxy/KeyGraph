@@ -230,7 +230,12 @@ function syncAndDedupePasswords(vault, incomingEntries) {
         if (uLow.includes('@') && hLow.includes('@')) {
           return uLow.split('@')[1] === hLow.split('@')[1] && uLow.slice(0, 2) === hLow.slice(0, 2);
         }
-        return true;
+        if (uLow === hLow) return true;
+        if (hLow.includes('***')) {
+          const [pre, suf] = hLow.split('***');
+          return (!pre || uLow.startsWith(pre)) && (!suf || uLow.endsWith(suf));
+        }
+        return false;
       }
       return false;
     });
@@ -260,12 +265,22 @@ function syncAndDedupePasswords(vault, incomingEntries) {
     const prevHist = (existingSecret && Array.isArray(existingSecret.passwordHistory)) ? existingSecret.passwordHistory : [];
     const mergedHist = prevHist.concat(decision.archived);
 
+    const isExt = rep.source === 'chrome_live';
+    const srcLabel = isExt ? 'extension' : (rep.source === 'manual_csv' || rep.source === 'browser_csv' || /\.csv$/i.test(rep.source || '') ? 'csv' : (rep.source || 'csv'));
+    const browserName = String(rep.browserName || (isExt ? 'Chrome' : '')).trim();
+    const srcDetail = isExt
+      ? `${browserName} 浏览器插件 (KeyGraph)`
+      : (srcLabel === 'csv' && rep.source && /\.csv$/i.test(rep.source) ? `浏览器导入 (${rep.source})` : '');
     let targetNode;
     if (existing) {
       targetNode = vault.mergeNode(existing.id, {
+        source: srcLabel,
+        sourceDetail: srcDetail,
         identifierHint: user || undefined,
         domain: dom || undefined,
-        notesAppend: decision.hadConflict ? `AI 校验保留最优密码（${decision.reason}，${decision.archived.length}个旧密码已归档）` : undefined,
+        notesAppend: decision.hadConflict
+          ? `${isExt ? `来自 ${srcDetail} 自动收集；` : ''}保留最优密码（${decision.reason}，${decision.archived.length}个旧密码已归档）`
+          : (isExt ? `来自 ${srcDetail} 自动收集 (${rep.url || dom})` : undefined),
         secretPatch: {
           username: user || (existingSecret && existingSecret.username) || '',
           password: bestPw,
@@ -276,16 +291,18 @@ function syncAndDedupePasswords(vault, incomingEntries) {
       merged++;
     } else {
       targetNode = vault.addNode({
+        source: srcLabel,
+        sourceDetail: srcDetail,
         kind: 'account',
         subType: 'website',
         title: rep.title || dom || '浏览器同步账号',
         identifierHint: user,
         domain: dom,
         loginMethod: 'password',
-        tags: ['浏览器同步'],
+        tags: [isExt ? `${browserName}插件收集` : '浏览器同步'],
         notes: decision.hadConflict
-          ? `浏览器同步去重 · AI 校验留存（${decision.reason}，${decision.archived.length}个旧密码已归档）`
-          : `来自浏览器同步 (${rep.source || 'browser'})`,
+          ? `${srcDetail || '浏览器同步'}去重留存（${decision.reason}，${decision.archived.length}个旧密码已归档）`
+          : (isExt ? `来自 ${srcDetail} 自动收集 (${rep.url || dom})` : `来自浏览器同步 (${rep.source || 'browser'})`),
         hasPhone: false,
         has2FA: false,
         secret: {
@@ -328,6 +345,9 @@ function syncAndDedupePasswords(vault, incomingEntries) {
         emailNodeByHint.set(hintKey, emailId);
       }
       vault.addEdge({ srcId: targetNode.id, dstId: emailId, relation: 'BINDS_EMAIL', note: '浏览器同步自动关联' });
+      autoLinked++;
+    } else if (user && /^1\d{10}$/.test(user)) {
+      vault._ensureIdentityForAccount(targetNode.id, user);
       autoLinked++;
     }
   }

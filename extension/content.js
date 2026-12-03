@@ -62,6 +62,16 @@ function snapshotCredentials(rootEl) {
     scope.querySelector('input[name*="user" i]:not([disabled]), input[name*="login" i], input[name*="email" i], input[name*="phone" i], input[name*="account" i]') ||
     scope.querySelector('input[type="tel"]:not([disabled])') ||
     scope.querySelector('input[type="text"]:not([disabled])');
+function detectBrowserName() {
+  const ua = navigator.userAgent || '';
+  if (/Edg\//.test(ua)) return 'Edge';
+  if (navigator.brave || /Brave/i.test(ua)) return 'Brave';
+  if (/Vivaldi\//.test(ua)) return 'Vivaldi';
+  if (/OPR\//.test(ua)) return 'Opera';
+  if (/Chrome\//.test(ua)) return 'Chrome';
+  return '浏览器';
+}
+
   return {
     title: document.title || window.location.hostname,
     domain: window.location.hostname,
@@ -69,6 +79,8 @@ function snapshotCredentials(rootEl) {
     username: userEl ? String(userEl.value || '').trim() : '',
     password: String(pwEl.value),
     source: 'chrome_live',
+    browserName: detectBrowserName(),
+    extensionName: 'KeyGraph 浏览器扩展',
     liveVerified: true,
     capturedAt: Date.now(),
   };

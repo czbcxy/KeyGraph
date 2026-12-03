@@ -38,6 +38,20 @@ function scanVaultForCleanup(vault, customInstruction) {
   }
 
   const buckets = {
+    orphan_identities: {
+      id: 'orphan_identities',
+      title: '🔗 没有关联任何域名的账号',
+      desc: '账号归类中未关联任何网站域名的孤立账号（可直接批量清理）',
+      suggestedAction: 'delete',
+      items: [],
+    },
+    orphan_domains: {
+      id: 'orphan_domains',
+      title: '🌐 没有关联任何账号的域名',
+      desc: '未关联任何主身份邮箱、手机号或同账号关系的孤立域名记录',
+      suggestedAction: 'delete',
+      items: [],
+    },
     local_test: {
       id: 'local_test',
       title: '🧪 本地调试 / 内网 / 测试环境',
@@ -96,8 +110,6 @@ function scanVaultForCleanup(vault, customInstruction) {
     : [];
 
   for (const n of nodes) {
-    if (n.kind === 'identity') continue; // 保护核心主身份，默认不列为待清理垃圾
-    const hay = `${n.title || ''} ${n.domain || ''} ${n.identifierHint || ''} ${n.notes || ''}`.toLowerCase();
     const links = edgeCountMap[n.id] || 0;
     const brief = {
       id: n.id,
@@ -108,6 +120,19 @@ function scanVaultForCleanup(vault, customInstruction) {
       links,
       reason: '',
     };
+
+    if (n.kind === 'identity') {
+      if (links === 0) {
+        buckets.orphan_identities.items.push(Object.assign({}, brief, { reason: '未关联任何域名' }));
+      }
+      continue;
+    }
+
+    const hay = `${n.title || ''} ${n.domain || ''} ${n.identifierHint || ''} ${n.notes || ''}`.toLowerCase();
+
+    if (links === 0) {
+      buckets.orphan_domains.items.push(Object.assign({}, brief, { reason: '未关联任何账号/身份' }));
+    }
 
     // 1. 本地调试 / 内网 / 端口 / 测试环境
     if (/(localhost|127\.0\.0\.1|192\.168\.|10\.\d+\.\d+\.|172\.(1[6-9]|2\d|3[01])\.|:\d{4,5}\b|\b(dev|test|sit|uat|staging|sandbox|qa)\.|es-cn-)/.test(hay)) {
