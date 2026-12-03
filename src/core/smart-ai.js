@@ -42,14 +42,16 @@ function postJsonRaw(urlStr, headers, bodyObj) {
 }
 
 async function callConfiguredLLM(aiConfig, systemPrompt, userPrompt) {
-  if (!aiConfig || !aiConfig.enabled || !aiConfig.baseUrl || !aiConfig.apiKey) return null;
+  if (!aiConfig || !aiConfig.enabled || !aiConfig.baseUrl) return null;
+  const key = aiConfig.apiKey || (aiConfig.provider === 'ollama' ? 'ollama' : '');
+  if (!key) return null;
   const endpoint = `${String(aiConfig.baseUrl).replace(/\/$/, '')}/chat/completions`;
   const res = await postJsonRaw(
     endpoint,
-    { Authorization: `Bearer ${aiConfig.apiKey}` },
+    { Authorization: `Bearer ${key}` },
     {
       model: aiConfig.model || 'gpt-4o-mini',
-      temperature: 0.2,
+      temperature: 0.1,
       messages: [
         { role: 'system', content: systemPrompt },
         { role: 'user', content: userPrompt },
@@ -86,7 +88,12 @@ function parseFragmentsLocally(rawText) {
     const phoneMatch = line.match(/1[3-9]\d{9}/);
     const tailMatch = line.match(/尾号\s*(\d{4})/);
     const domainMatch = line.match(/(?:https?:\/\/)?([a-zA-Z0-9-]+\.(?:com|cn|io|dev|net|org|ai|app|so))/i);
-    const pwMatch = line.match(/(?:密码|口令|pwd|pass(?:word)?)\s*[:：是=为]?\s*([^\s，,。；;]{3,40})/i);
+    const pwMatch = line.match(/(?:密码|口令|pwd|pass(?:word)?)\s*(?:[:：=为]|是)?\s*(.+?)(?=\s*(?:账号|账户|用户名|邮箱|手机|电话|网址|域名|备注|user(?:name)?|account|email|phone|[\s，,。；;])|$)/i);
+    // 支持语音/口语中无空格的「账号是xxx / 用户名：xxx / 账号 xxx」（排除紧跟「密码/账号」等关键词的误匹配）
+    const userExplicitMatch = line.match(/(?:账号|账户|用户名|user(?:name)?|account)\s*(?:[:：=为]|是|\s+)\s*([^\s，,。；;]+?)(?=\s*(?:密码|口令|pwd|pass|邮箱|手机|电话|网址|域名|备注|[\s，,。；;])|$)/i);
+    const parsedUser = userExplicitMatch && !/^(?:密码|口令|pwd|pass|账号|账户|用户名|是|为)/i.test(userExplicitMatch[1])
+      ? userExplicitMatch[1].trim()
+      : '';
     const keyMatch = line.match(/\b(sk-[a-zA-Z0-9_-]{8,}|ghp_[a-zA-Z0-9]{8,})\b/);
 
     let kind = 'account';
@@ -128,11 +135,15 @@ function parseFragmentsLocally(rawText) {
       ['搜狐邮箱', /搜狐邮箱|sohu/i],
       ['Gmail', /gmail/i],
       ['Notion', /notion/i],
+      ['铁路 12306', /12306/],
     ];
 
-    const regMatch = line.match(/(?:注册了|开了|新增|记一下|登录|那个|我的)\s*([A-Za-z0-9\u4e00-\u9fa5._-]{2,18})/);
-    if (regMatch && !/^(?:邮箱|手机|密码|账号)$/.test(regMatch[1])) {
-      title = regMatch[1].replace(/(?:账号|账户|的|是|用|绑|没绑).*$/, '').trim();
+    const regMatch = line.match(/(?:注册了?|开了?|新增|添加了?|记一下|保存|存一下|登录|那个|我的)\s*(?:一个|个|款|条|新的)?\s*([A-Za-z0-9\u4e00-\u9fa5._-]{2,20})/);
+    if (regMatch && !/^(?:邮箱|手机|密码|账号|账户|用户名)$/.test(regMatch[1])) {
+      title = regMatch[1]
+        .replace(/^(?:一个|个|我的|那个|这个)/, '')
+        .replace(/(?:账号|账户|用户名|密码|口令|的|是|用|绑|没绑).*$/, '')
+        .trim();
     }
     if (!title || title.length < 2) {
       for (const [brand, re] of knownBrands) {
@@ -155,48 +166,112 @@ function parseFragmentsLocally(rawText) {
     if (/微信/.test(line) && !/微信/.test(title)) linkHints.push({ type: 'keyword', value: '微信', relation: 'OAUTH_LOGIN_VIA' });
     if (/github/i.test(line) && !/github/i.test(title)) linkHints.push({ type: 'keyword', value: 'github', relation: 'OAUTH_LOGIN_VIA' });
 
+    const resolvedUser = parsedUser || (emailMatch ? emailMatch[0] : (phoneMatch ? phoneMatch[0] : ''));
     const secret = {};
-    if (emailMatch) secret.username = emailMatch[0];
-    else if (phoneMatch) secret.username = phoneMatch[0];
+    if (resolvedUser) secret.username = resolvedUser;
     if (pwMatch) secret.password = pwMatch[1];
     if (keyMatch) secret.apiKey = keyMatch[1];
 
-    items.push({
+    const candidate = {
       kind,
       subType,
       title,
-      identifier: emailMatch ? emailMatch[0] : (phoneMatch ? phoneMatch[0] : ''),
-      domain: domainMatch ? domainMatch[1].toLowerCase() : '',
+      identifier: resolvedUser,
+      domain: domainMatch ? domainMatch[1].toLowerCase() : (/12306/.test(title) ? '12306.cn' : ''),
       loginMethod,
       hasPhone,
       has2FA,
       notes: line,
       secret: Object.keys(secret).length ? secret : null,
       linkHints,
-    });
+    };
+    if (hasValidCredentialSignal(candidate)) {
+      items.push(candidate);
+    }
   }
   return items;
+}
+
+function hasValidCredentialSignal(item) {
+  if (!item || !String(item.title || '').trim()) return false;
+  const sec = item.secret || {};
+  const hasSecret = !!(String(sec.username || '').trim() || String(sec.password || '').trim() || String(sec.apiKey || '').trim());
+  const hasId = !!String(item.identifier || '').trim();
+  const hasDom = !!String(item.domain || '').trim();
+  const hasAuth = !!String(item.loginMethod || '').trim() || typeof item.hasPhone === 'boolean' || typeof item.has2FA === 'boolean';
+  return hasSecret || hasId || hasDom || hasAuth;
+}
+
+function identifiersConflict(newId, existingHint) {
+  const a = String(newId || '').trim().toLowerCase();
+  const b = String(existingHint || '').trim().toLowerCase();
+  if (!a || !b) return false;
+  if (a === b) return false;
+  if (b.includes('*')) {
+    const parts = b.split(/\*+/);
+    const prefix = parts[0] || '';
+    const suffix = parts[parts.length - 1] || '';
+    if ((!prefix || a.startsWith(prefix)) && (!suffix || a.endsWith(suffix))) return false;
+    return true;
+  }
+  return true;
 }
 
 // 智能增量合并入库：多次输入同一账号自动合并字段、补全密码、保留历史并自动连线！
 async function ingestSmartFragments(vault, rawText, aiConfig) {
   let items = parseFragmentsLocally(rawText);
 
+  let usedAi = false;
+  let aiError = '';
+
   // 若用户配置了外部 AI，优先请外部 AI 做更精准的结构化拆解（注意：只用于解析用户输入，不发金库已有密码！）
-  if (aiConfig && aiConfig.enabled && aiConfig.apiKey) {
+  if (aiConfig && aiConfig.enabled && (aiConfig.apiKey || aiConfig.provider === 'ollama')) {
     try {
       const existingTitles = vault.getGraph().nodes.map((n) => `${n.title}(${n.kind},${n.identifierHint || ''})`).join(', ');
-      const sys = '你是 KeyGraph 身份图谱解析器。把用户的随口记或备忘录片段拆解为 JSON 数组，每项包含：title, kind(identity|account|secret|payment), identifier, domain, loginMethod, hasPhone(boolean或null), has2FA(boolean或null), notes, secret({username,password,apiKey}或null), linkHints([{keyword,relation}])。只输出纯 JSON 数组，不要多余解释。';
+      const sys = [
+        '你是 KeyGraph 身份图谱解析器。把用户的随口记、语音听写（可能无空格标点、含“我刚才注册了一个/账号是/密码是”等口语前缀或重复词）或备忘录拆解为 JSON 数组。',
+        '每项必须包含：title（纯净网站/服务名，去掉“一个/注册了/账号”等冗余字）, kind(identity|account|secret|payment), identifier（账号/邮箱/手机号）, domain（如 12306.cn、github.com，没有可为空）, loginMethod, hasPhone(boolean或null), has2FA(boolean或null), notes, secret({username,password,apiKey}或null), linkHints([{keyword,relation}])。',
+        '重要：如果输入是闲聊、乱码、误触语音、疑问句（如“好好好”“请问…”）或不包含任何有效网站/应用/账号/密码/密钥信息，请直接输出空数组 []，绝对不要强行编造记录。',
+        '只输出纯 JSON 数组，不要多余解释。',
+      ].join('\n');
       const usr = `已有节点参考：[${existingTitles}]\n用户输入：\n${rawText}`;
       const llmOut = await callConfiguredLLM(aiConfig, sys, usr);
       if (llmOut) {
-        const jsonStr = llmOut.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
-        const parsed = JSON.parse(jsonStr);
-        if (Array.isArray(parsed) && parsed.length > 0) items = parsed;
+        let jsonStr = llmOut.replace(/^```(?:json)?/i, '').replace(/```$/i, '').trim();
+        let parsed;
+        try {
+          parsed = JSON.parse(jsonStr);
+        } catch (parseErr) {
+          const arrMatch = jsonStr.match(/\[[\s\S]*\]/);
+          if (arrMatch) parsed = JSON.parse(arrMatch[0]);
+        }
+        if (parsed && !Array.isArray(parsed) && typeof parsed === 'object' && Array.isArray(parsed.items)) {
+          parsed = parsed.items;
+        } else if (parsed && !Array.isArray(parsed) && typeof parsed === 'object' && parsed.title) {
+          parsed = [parsed];
+        }
+        if (Array.isArray(parsed)) {
+          items = parsed;
+          usedAi = true;
+        }
       }
     } catch (e) {
+      aiError = e && e.message ? e.message : '请求失败';
       // 外部 AI 异常时无缝回退本地解析结果
     }
+  }
+
+  items = items.filter(hasValidCredentialSignal);
+  if (!items.length) {
+    return {
+      intent: 'ingest',
+      skipped: true,
+      usedAi,
+      aiError,
+      actions: [],
+      answer: '⚠️ 未识别到有效的网站、账号或密码信息，已跳过保存（请至少包含网站/服务名，以及账号、邮箱、手机号或密码等有效凭证）。'
+        + (aiError ? `\n（AI 调用失败：${aiError}）` : ''),
+    };
   }
 
   const actions = [];
@@ -209,8 +284,9 @@ async function ingestSmartFragments(vault, rawText, aiConfig) {
     const tLow = String(item.title || '').toLowerCase();
     const idTail = item.identifier ? item.identifier.slice(-4).toLowerCase() : '';
 
-    // 查找是否已有高度匹配的节点（实现“多次输入自动合并”，绝不产生重复节点）
+    // 查找是否已有高度匹配的节点（实现“多次输入自动合并”，绝不产生重复节点；若账号明确不同则建新卡）
     const existing = graph.nodes.find((n) => {
+      if (identifiersConflict(item.identifier, n.identifierHint)) return false;
       const nt = n.title.toLowerCase();
       if (nt === tLow) return true;
       if (item.domain && n.domain && n.domain === item.domain) return true;
@@ -289,13 +365,19 @@ async function ingestSmartFragments(vault, rawText, aiConfig) {
   vault._persist();
 
   const summaryLines = actions.map((a) => {
+    if (a.action === 'blocked') return a.summary;
     const tag = a.mode === 'merged' ? '🔄 已自动合并更新' : '✨ 已新建记录';
-    const linkTxt = a.linked.length ? `（自动关联：${a.linked.map((l) => `${l.relation} → ${l.to}`).join('、')}）` : '';
-    return `${tag}【${a.node.title}】${linkTxt}`;
+    const linkTxt = a.linked && a.linked.length ? `（自动关联：${a.linked.map((l) => `${l.relation} → ${l.to}`).join('、')}）` : '';
+    const userHint = a.node && a.node.identifierHint ? ` · 账号：${a.node.identifierHint}` : '';
+    return `${tag}【${a.node.title}】${userHint}${linkTxt}`;
   });
+  if (usedAi) summaryLines.push('🤖 由已配置的 AI 模型完成智能解析');
+  else if (aiError) summaryLines.push(`⚠️ AI 调用失败（${aiError}），已自动回退本地解析`);
 
   return {
     intent: 'ingest',
+    usedAi,
+    aiError,
     actions,
     answer: summaryLines.join('\n'),
   };

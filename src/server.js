@@ -335,7 +335,7 @@ function createKeyGraphServer(opts = {}) {
           if (!ok) return sendJson(res, 401, { ok: false, error: '总密码不正确' });
           return sendJson(res, 200, { ok: true });
         }
-        const bioRes = await promptMacBiometric('请验证 Touch ID 指纹以复制密码', 'verify');
+        const bioRes = await promptMacBiometric('请验证 Touch ID 指纹以授权查看与复制密码', 'verify');
         if (bioRes.ok) return sendJson(res, 200, { ok: true });
         return sendJson(res, 401, {
           ok: false,

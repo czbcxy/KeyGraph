@@ -1,7 +1,9 @@
 import Cocoa
 import WebKit
+import Speech
+import AVFoundation
 
-class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
+class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     var window: NSWindow?
     var webView: WKWebView!
     var serverProc: Process?
@@ -10,6 +12,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     var popover: NSPopover!
     var popoverWebView: WKWebView?
     var backendReady = false
+    var forceQuitRequested = false
+    var isMenuAuthPending = false
+    var audioEngine = AVAudioEngine()
+    var speechRecognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
+    var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
+    var recognitionTask: SFSpeechRecognitionTask?
+    var isDictating = false
     let port = 4177
 
     func findNodeBinary() -> String {
@@ -105,7 +114,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     // ==================== 顶部菜单栏常驻图标 + 快速搜索下拉 ====================
 
     var keepAliveInBackground: Bool {
-        get { UserDefaults.standard.bool(forKey: "kg_keep_alive_bg") }
+        get {
+            if UserDefaults.standard.object(forKey: "kg_keep_alive_bg") == nil { return true }
+            return UserDefaults.standard.bool(forKey: "kg_keep_alive_bg")
+        }
         set { UserDefaults.standard.set(newValue, forKey: "kg_keep_alive_bg") }
     }
 
@@ -144,11 +156,48 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         }
         popover = NSPopover()
         popover.behavior = .transient
+        popover.delegate = self
         popover.contentSize = NSSize(width: 360, height: 470)
+    }
+
+    func lockBackendVault(completion: (() -> Void)? = nil) {
+        guard let lockUrl = URL(string: "http://127.0.0.1:\(port)/api/vault/lock") else {
+            DispatchQueue.main.async { completion?() }
+            return
+        }
+        var req = URLRequest(url: lockUrl)
+        req.httpMethod = "POST"
+        URLSession.shared.dataTask(with: req) { _, _, _ in
+            DispatchQueue.main.async { completion?() }
+        }.resume()
+    }
+
+    func popoverDidClose(_ notification: Notification) {
+        // 顶部状态栏下拉框收起时，若主窗口未打开则立即恢复锁定，确保下次打开无论是主窗口还是状态栏都需要重新验证
+        if window == nil || window!.isVisible == false {
+            lockBackendVault()
+        }
     }
 
     @objc func toggleKeepAliveMenu(_ sender: NSMenuItem) {
         keepAliveInBackground = !keepAliveInBackground
+    }
+
+    @objc func forceQuitApp() {
+        forceQuitRequested = true
+        NSApp.terminate(nil)
+    }
+
+    func hideToMenuBarResident() {
+        if popover != nil && popover.isShown {
+            popover.performClose(nil)
+        }
+        if webView != nil {
+            showBootCurtain()
+        }
+        window?.orderOut(nil)
+        NSApp.setActivationPolicy(.accessory)
+        lockBackendVault()
     }
 
     @objc func statusItemClicked(_ sender: AnyObject?) {
@@ -156,11 +205,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         if event.type == .rightMouseUp {
             let menu = NSMenu()
             menu.addItem(withTitle: "打开主窗口", action: #selector(openMainWindow), keyEquivalent: "")
-            let keepItem = NSMenuItem(title: "关闭窗口后后台常驻", action: #selector(toggleKeepAliveMenu(_:)), keyEquivalent: "")
-            keepItem.state = keepAliveInBackground ? .on : .off
-            menu.addItem(keepItem)
             menu.addItem(NSMenuItem.separator())
-            menu.addItem(withTitle: "退出 KeyGraph", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
+            menu.addItem(withTitle: "彻底退出灵钥", action: #selector(forceQuitApp), keyEquivalent: "")
             statusItem.menu = menu
             statusItem.button?.performClick(nil)
             statusItem.menu = nil
@@ -169,12 +215,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         togglePopover()
     }
 
-    func togglePopover() {
+    func presentMenuPopover(authed: Bool) {
         guard let btn = statusItem.button else { return }
-        if popover.isShown {
-            popover.performClose(nil)
-            return
-        }
         if popoverWebView == nil {
             let config = WKWebViewConfiguration()
             config.userContentController.add(self, name: "keygraphOpenMain")
@@ -185,18 +227,111 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
             vc.view = wv
             popover.contentViewController = vc
         }
-        popoverWebView?.load(URLRequest(url: URL(string: "http://127.0.0.1:\(port)/menubar")!))
+        let suffix = authed ? "?authed=1" : ""
+        popoverWebView?.load(URLRequest(url: URL(string: "http://127.0.0.1:\(port)/menubar\(suffix)")!))
+        NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: btn.bounds, of: btn, preferredEdge: .minY)
         popover.contentViewController?.view.window?.makeKey()
     }
 
+    func togglePopover() {
+        if popover.isShown {
+            popover.performClose(nil)
+            return
+        }
+        if isMenuAuthPending { return }
+        isMenuAuthPending = true
+
+        // 点击顶部钥匙图标时先完成一次授权（避免弹窗打开后再弹 Touch ID 导致瞬态浮层自动收起），授权后本次打开随便查看和复制！
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            guard let self = self else { return }
+            defer { DispatchQueue.main.async { self.isMenuAuthPending = false } }
+
+            func fetchJson(_ path: String, method: String = "GET", body: String? = nil) -> (Int, [String: Any]) {
+                guard let u = URL(string: "http://127.0.0.1:\(self.port)\(path)") else { return (0, [:]) }
+                var req = URLRequest(url: u)
+                req.httpMethod = method
+                if let b = body {
+                    req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+                    req.httpBody = b.data(using: .utf8)
+                }
+                let sem = DispatchSemaphore(value: 0)
+                var code = 0
+                var obj: [String: Any] = [:]
+                URLSession.shared.dataTask(with: req) { data, resp, _ in
+                    code = (resp as? HTTPURLResponse)?.statusCode ?? 0
+                    if let d = data, let j = try? JSONSerialization.jsonObject(with: d) as? [String: Any] {
+                        obj = j
+                    }
+                    sem.signal()
+                }.resume()
+                _ = sem.wait(timeout: .now() + 60)
+                return (code, obj)
+            }
+
+            let (stCode, st) = fetchJson("/api/status")
+            if stCode != 200 {
+                DispatchQueue.main.async { self.presentMenuPopover(authed: false) }
+                return
+            }
+            let unlocked = (st["unlocked"] as? Bool) ?? false
+            let bioAvail = (st["biometricAvailable"] as? Bool) ?? false
+
+            if !unlocked {
+                if bioAvail {
+                    let (uCode, uObj) = fetchJson("/api/vault/biometric-unlock", method: "POST", body: "{}")
+                    if uCode == 200 {
+                        DispatchQueue.main.async { self.presentMenuPopover(authed: true) }
+                    } else if (uObj["fallbackPassword"] as? Bool) == true || (uObj["revoked"] as? Bool) == true {
+                        DispatchQueue.main.async { self.presentMenuPopover(authed: false) }
+                    }
+                } else {
+                    DispatchQueue.main.async { self.presentMenuPopover(authed: false) }
+                }
+                return
+            }
+
+            let (_, pr) = fetchJson("/api/prefs")
+            let prefsDict = pr["prefs"] as? [String: Any]
+            let requireAuth = (prefsDict?["copyRequireAuth"] as? Bool) ?? true
+
+            if !requireAuth {
+                DispatchQueue.main.async { self.presentMenuPopover(authed: true) }
+                return
+            }
+
+            let (vCode, vObj) = fetchJson("/api/vault/verify", method: "POST", body: "{}")
+            if vCode == 200 {
+                DispatchQueue.main.async { self.presentMenuPopover(authed: true) }
+            } else {
+                let fallback = (vObj["fallbackPassword"] as? Bool) ?? false
+                let reason = (vObj["reason"] as? String) ?? ""
+                if fallback || reason == "unavailable" {
+                    DispatchQueue.main.async { self.presentMenuPopover(authed: false) }
+                }
+            }
+        }
+    }
+
     @objc func openMainWindow() {
+        if popover != nil && popover.isShown {
+            popover.performClose(nil)
+        }
+        let wasVisible = (window != nil && window!.isVisible)
+        NSApp.setActivationPolicy(.regular)
         if window == nil {
             makeMainWindow()
-            webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(port)/")!))
         }
         window?.makeKeyAndOrderFront(nil)
         NSApp.activate(ignoringOtherApps: true)
+        // 每次从后台/关闭状态重新打开主窗口时，强制先锁定金库并重新要求验证身份（Touch ID 或总密码）
+        if backendReady && !wasVisible {
+            showBootCurtain()
+            lockBackendVault { [weak self] in
+                guard let self = self else { return }
+                self.webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/")!))
+            }
+        }
     }
 
     func makeMainWindow() {
@@ -220,6 +355,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         window!.backgroundColor = NSColor(red: 0.957, green: 0.969, blue: 0.984, alpha: 1.0)
         window!.titlebarAppearsTransparent = false
         window!.isReleasedWhenClosed = false
+        window!.delegate = self
 
         let config = WKWebViewConfiguration()
         config.userContentController.add(self, name: "keygraphCopy")
@@ -233,6 +369,13 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.willPowerOffNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            self?.forceQuitRequested = true
+        }
         setupMainMenu()
         setupStatusItem()
         startEmbeddedBackend()
@@ -264,6 +407,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
                 lockReq.httpMethod = "POST"
                 URLSession.shared.dataTask(with: lockReq) { _, _, _ in
                     DispatchQueue.main.async {
+                        self.backendReady = true
                         self.webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/")!))
                     }
                 }.resume()
@@ -273,6 +417,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
                 }
             } else {
                 DispatchQueue.main.async {
+                    self.backendReady = true
                     self.webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/")!))
                 }
             }
@@ -292,8 +437,93 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         }
         if message.name == "keygraphDictation" {
             DispatchQueue.main.async {
-                self.window?.makeFirstResponder(self.webView)
-                NSApp.sendAction(Selector(("startDictation:")), to: nil, from: nil)
+                if self.isDictating {
+                    self.stopNativeDictation()
+                } else {
+                    self.startNativeDictation()
+                }
+            }
+        }
+    }
+
+    func stopNativeDictation() {
+        isDictating = false
+        if audioEngine.isRunning {
+            audioEngine.stop()
+            audioEngine.inputNode.removeTap(onBus: 0)
+        }
+        recognitionRequest?.endAudio()
+        recognitionTask?.cancel()
+        recognitionRequest = nil
+        recognitionTask = nil
+        webView?.evaluateJavaScript("window.onNativeSpeechState && window.onNativeSpeechState(false)", completionHandler: nil)
+    }
+
+    func startNativeDictation() {
+        SFSpeechRecognizer.requestAuthorization { status in
+            guard status == .authorized else {
+                DispatchQueue.main.async {
+                    self.webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('请在系统设置 → 隐私与安全性 → 语音识别 中允许 KeyGraph')", completionHandler: nil)
+                }
+                return
+            }
+            AVCaptureDevice.requestAccess(for: .audio) { granted in
+                guard granted else {
+                    DispatchQueue.main.async {
+                        self.webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('请在系统设置 → 隐私与安全性 → 麦克风 中允许 KeyGraph')", completionHandler: nil)
+                    }
+                    return
+                }
+                DispatchQueue.main.async {
+                    self.beginSpeechSession()
+                }
+            }
+        }
+    }
+
+    func beginSpeechSession() {
+        stopNativeDictation()
+        guard let recognizer = speechRecognizer, recognizer.isAvailable else {
+            webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('系统语音识别服务暂不可用')", completionHandler: nil)
+            return
+        }
+        let req = SFSpeechAudioBufferRecognitionRequest()
+        req.shouldReportPartialResults = true
+        self.recognitionRequest = req
+
+        let inputNode = audioEngine.inputNode
+        let format = inputNode.outputFormat(forBus: 0)
+        inputNode.removeTap(onBus: 0)
+        inputNode.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            req.append(buffer)
+        }
+
+        do {
+            audioEngine.prepare()
+            try audioEngine.start()
+            isDictating = true
+            webView?.evaluateJavaScript("window.onNativeSpeechState && window.onNativeSpeechState(true)", completionHandler: nil)
+        } catch {
+            stopNativeDictation()
+            webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('麦克风启动失败')", completionHandler: nil)
+            return
+        }
+
+        recognitionTask = recognizer.recognitionTask(with: req) { [weak self] result, error in
+            guard let self = self else { return }
+            if let res = result {
+                let txt = res.bestTranscription.formattedString
+                if let data = try? JSONSerialization.data(withJSONObject: [txt]),
+                   let arrJson = String(data: data, encoding: .utf8) {
+                    DispatchQueue.main.async {
+                        self.webView?.evaluateJavaScript("window.onNativeSpeechText && window.onNativeSpeechText(\(arrJson)[0], \(res.isFinal ? "true" : "false"))", completionHandler: nil)
+                    }
+                }
+                if res.isFinal {
+                    DispatchQueue.main.async { self.stopNativeDictation() }
+                }
+            } else if error != nil {
+                DispatchQueue.main.async { self.stopNativeDictation() }
             }
         }
     }
@@ -346,9 +576,61 @@ class AppDelegate: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKUIDe
         }
     }
 
+    func windowShouldClose(_ sender: NSWindow) -> Bool {
+        // 关闭主窗口时退回顶部菜单栏常驻，不退出应用
+        hideToMenuBarResident()
+        return false
+    }
+
+    func windowDidMiniaturize(_ notification: Notification) {
+        if webView != nil { showBootCurtain() }
+        lockBackendVault()
+    }
+
+    func windowDidDeminiaturize(_ notification: Notification) {
+        if backendReady {
+            lockBackendVault { [weak self] in
+                guard let self = self else { return }
+                self.webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/")!))
+            }
+        }
+    }
+
+    func applicationDidHide(_ notification: Notification) {
+        if webView != nil { showBootCurtain() }
+        lockBackendVault()
+    }
+
+    func applicationDidUnhide(_ notification: Notification) {
+        if backendReady && window != nil && window!.isVisible {
+            lockBackendVault { [weak self] in
+                guard let self = self else { return }
+                self.webView.load(URLRequest(url: URL(string: "http://127.0.0.1:\(self.port)/")!))
+            }
+        }
+    }
+
+    func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
+        if !flag {
+            openMainWindow()
+        } else if let win = window, win.isMiniaturized {
+            win.deminiaturize(nil)
+        }
+        return true
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool {
-        // 默认关闭主窗口即完全退出；仅当用户勾选「关闭窗口后后台常驻」时才留驻顶部菜单栏
-        return !keepAliveInBackground
+        return false
+    }
+
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        // 在程序坞 Dock 点击「退出」或按 ⌘Q 时，收起主窗口与程序坞图标，保持顶部状态栏常驻；
+        // 如需彻底关闭后台，可右键顶部钥匙图标选择「彻底退出灵钥」
+        if !forceQuitRequested {
+            hideToMenuBarResident()
+            return .terminateCancel
+        }
+        return .terminateNow
     }
 
     func applicationWillTerminate(_ notification: Notification) {

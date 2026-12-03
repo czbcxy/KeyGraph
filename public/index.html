@@ -35,20 +35,75 @@
   html, body { height: 100%; overflow: hidden; }
   body {
     font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", sans-serif;
-    background: var(--bg);
+    background: linear-gradient(128deg, #ffedd5 0%, #fed7aa 26%, #fbcfe8 58%, #e9d5ff 84%, #fef3c7 100%);
     color: var(--text);
     -webkit-font-smoothing: antialiased;
     position: relative;
   }
 
-  /* 清爽年轻的日光渐变底色 */
-  .daylight-wash {
-    position: fixed; inset: 0; pointer-events: none; z-index: 0;
-    background:
-      radial-gradient(52% 44% at 12% 6%, rgba(56, 189, 248, 0.14), transparent 70%),
-      radial-gradient(46% 38% at 88% 10%, rgba(251, 146, 60, 0.11), transparent 70%),
-      radial-gradient(50% 45% at 65% 94%, rgba(16, 185, 129, 0.10), transparent 70%);
+  /* 多层立体流光丝绸 + 暮色琥珀棱镜背景 */
+  @keyframes auroraDrift {
+    0%   { transform: translate3d(0, 0, 0) scale(1); }
+    50%  { transform: translate3d(-1.6%, 1.2%, 0) scale(1.035); }
+    100% { transform: translate3d(0, 0, 0) scale(1); }
   }
+  @keyframes silkWave {
+    0%   { transform: translate3d(0, 0, 0) scaleY(1); }
+    50%  { transform: translate3d(-1.2%, -1.4%, 0) scaleY(1.04); }
+    100% { transform: translate3d(0, 0, 0) scaleY(1); }
+  }
+  @keyframes orbFloat {
+    0%, 100% { transform: translate3d(0, 0, 0); }
+    50%      { transform: translate3d(14px, -18px, 0); }
+  }
+  .daylight-wash {
+    position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+  }
+  .daylight-mesh {
+    position: absolute; inset: -6%;
+    background:
+      radial-gradient(46% 44% at 8% 12%, rgba(251, 146, 60, 0.52), transparent 65%),
+      radial-gradient(44% 42% at 90% 14%, rgba(192, 132, 252, 0.38), transparent 64%),
+      radial-gradient(50% 46% at 82% 88%, rgba(244, 63, 94, 0.34), transparent 65%),
+      radial-gradient(48% 44% at 14% 88%, rgba(245, 158, 11, 0.42), transparent 65%),
+      radial-gradient(38% 34% at 50% 44%, rgba(255, 255, 255, 0.55), transparent 70%);
+    animation: auroraDrift 20s ease-in-out infinite;
+  }
+  .ambient-silk {
+    position: absolute; inset: -4% -6%; width: 112%; height: 108%;
+    animation: silkWave 24s ease-in-out infinite;
+  }
+  .sunbeam-prism {
+    position: absolute; inset: 0;
+    background:
+      linear-gradient(116deg,
+        transparent 14%,
+        rgba(255, 255, 255, 0.44) 26%,
+        transparent 37%,
+        rgba(255, 247, 237, 0.34) 52%,
+        transparent 64%,
+        rgba(255, 255, 255, 0.28) 76%,
+        transparent 88%);
+    mix-blend-mode: soft-light;
+  }
+  .dot-matrix {
+    position: absolute; inset: 0;
+    background-image: radial-gradient(rgba(154, 52, 18, 0.09) 1px, transparent 1px);
+    background-size: 24px 24px;
+    -webkit-mask-image: radial-gradient(ellipse 78% 72% at 50% 50%, rgba(0,0,0,0.65) 10%, transparent 85%);
+    mask-image: radial-gradient(ellipse 78% 72% at 50% 50%, rgba(0,0,0,0.65) 10%, transparent 85%);
+  }
+  .glass-orb {
+    position: absolute; border-radius: 50%;
+    background: linear-gradient(135deg, rgba(255, 255, 255, 0.52), rgba(255, 255, 255, 0.08));
+    border: 1px solid rgba(255, 255, 255, 0.62);
+    box-shadow: inset 0 2px 12px rgba(255, 255, 255, 0.72), 0 18px 48px rgba(194, 65, 12, 0.08);
+    backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    animation: orbFloat 18s ease-in-out infinite;
+  }
+  .glass-orb.o1 { width: 220px; height: 220px; left: 5%; top: 14%; animation-duration: 21s; }
+  .glass-orb.o2 { width: 160px; height: 160px; right: 7%; top: 20%; animation-delay: -6s; animation-duration: 19s; }
+  .glass-orb.o3 { width: 260px; height: 260px; right: 11%; bottom: -50px; animation-delay: -11s; animation-duration: 25s; }
 
   .ico {
     width: 16px; height: 16px; stroke: currentColor; stroke-width: 1.85;
@@ -515,10 +570,282 @@
     padding: 3px 9px; border-radius: 6px; font-size: 12px; font-weight: 600; cursor: pointer;
   }
   .toast-undo-btn:hover { background: rgba(255,255,255,0.26); }
+
+  /* ==================== 简洁版 Lite ↔ 专业版 Pro 切换与极简舞台 ==================== */
+  .app-shell {
+    transition: grid-template-columns .18s ease, opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.mode-lite .app-shell {
+    opacity: 0; pointer-events: none; transform: scale(0.985);
+  }
+
+  .mode-switcher {
+    position: relative; display: inline-flex; align-items: center;
+    padding: 3px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.06);
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    box-shadow: inset 0 1px 2px rgba(15, 23, 42, 0.06), 0 2px 8px rgba(15, 23, 42, 0.04);
+    user-select: none; flex-shrink: 0;
+  }
+  .mode-thumb {
+    position: absolute; top: 3px; bottom: 3px; left: 3px;
+    width: calc(50% - 3px); border-radius: 999px;
+    background: #ffffff;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.11), 0 1px 2px rgba(15, 23, 42, 0.05);
+    transition: transform .28s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .mode-switcher.is-pro .mode-thumb { transform: translateX(100%); }
+  .mode-seg {
+    position: relative; z-index: 1; border: none; background: transparent;
+    padding: 5px 13px; border-radius: 999px; font-size: 12px; font-weight: 600;
+    color: var(--muted); cursor: pointer; transition: color .2s ease;
+    display: inline-flex; align-items: center; gap: 5px; white-space: nowrap;
+  }
+  .mode-seg.active { color: var(--text); }
+
+  .pro-topbar {
+    display: flex; align-items: center; justify-content: flex-end;
+    gap: 10px; flex-shrink: 0; margin-bottom: -4px;
+  }
+
+  .lite-stage {
+    position: fixed; inset: 0; z-index: 25;
+    display: flex; flex-direction: column;
+    padding: 16px 24px 24px;
+    opacity: 0; pointer-events: none; transform: scale(0.985);
+    transition: opacity .26s cubic-bezier(0.22, 1, 0.36, 1), transform .26s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  body.mode-lite .lite-stage {
+    opacity: 1; pointer-events: auto; transform: scale(1);
+  }
+  .lite-topbar {
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0; min-height: 36px;
+  }
+  .lite-brand {
+    display: flex; align-items: center; gap: 9px;
+    font-size: 14.5px; font-weight: 700; color: var(--text); opacity: 0.92;
+  }
+  .lite-mcp-pill {
+    display: inline-flex; align-items: center; gap: 4px;
+    padding: 3px 9px; border-radius: 999px; margin-left: 2px;
+    border: 1px solid rgba(255, 255, 255, 0.85);
+    background: rgba(255, 255, 255, 0.66);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    color: var(--accent); font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: all .18s ease;
+    box-shadow: 0 2px 6px rgba(15, 23, 42, 0.05);
+  }
+  .lite-mcp-pill:hover {
+    background: #ffffff;
+    border-color: var(--accent-border);
+    box-shadow: 0 4px 12px rgba(0, 119, 237, 0.14);
+    transform: translateY(-1px);
+  }
+  .lite-center {
+    width: 100%; max-width: 680px; margin: 0 auto;
+    flex: 1; display: flex; flex-direction: column; min-height: 0;
+    padding-top: clamp(44px, 15vh, 130px);
+    transition: padding-top .36s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .lite-center.engaged { padding-top: 20px; }
+
+  .lite-tabs-wrap {
+    display: flex; justify-content: center; margin-bottom: 18px; flex-shrink: 0;
+  }
+  .lite-tabs {
+    position: relative; display: inline-flex; align-items: center;
+    padding: 4px; border-radius: 14px;
+    background: rgba(255, 255, 255, 0.68);
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    box-shadow: 0 4px 16px rgba(15, 23, 42, 0.05);
+  }
+  .lite-tab-thumb {
+    position: absolute; top: 4px; bottom: 4px; left: 4px;
+    width: calc(50% - 4px); border-radius: 10px;
+    background: #ffffff;
+    box-shadow: 0 2px 10px rgba(0, 119, 237, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
+    transition: transform .28s cubic-bezier(0.22, 1, 0.36, 1);
+    pointer-events: none;
+  }
+  .lite-tabs.is-import .lite-tab-thumb { transform: translateX(100%); }
+  .lite-tab-btn {
+    position: relative; z-index: 1; border: none; background: transparent;
+    padding: 8px 22px; border-radius: 10px; font-size: 13.5px; font-weight: 600;
+    color: var(--muted); cursor: pointer; transition: color .2s ease;
+    display: inline-flex; align-items: center; gap: 7px; white-space: nowrap;
+  }
+  .lite-tab-btn.active { color: var(--accent); }
+
+  .lite-spotlight {
+    background: rgba(255, 255, 255, 0.93);
+    backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
+    border: 1px solid rgba(255, 255, 255, 0.95);
+    border-radius: 18px; padding: 10px 14px 10px 18px;
+    display: flex; align-items: center; gap: 12px;
+    box-shadow: 0 18px 44px rgba(180, 83, 9, 0.11), 0 3px 10px rgba(15, 23, 42, 0.04), inset 0 1px 0 rgba(255, 255, 255, 0.95);
+    transition: border-color .2s, box-shadow .22s, transform .22s;
+    flex-shrink: 0;
+  }
+  .lite-spotlight:focus-within {
+    border-color: var(--accent);
+    box-shadow: 0 0 0 4px rgba(0, 119, 237, 0.12), 0 16px 38px rgba(0, 119, 237, 0.10);
+    transform: translateY(-1px);
+  }
+  .lite-spotlight input {
+    flex: 1; border: none; outline: none; background: transparent;
+    font-size: 15.5px; color: var(--text); padding: 6px 0;
+  }
+  .lite-spotlight input::placeholder { color: var(--muted-light); }
+
+  .lite-hint-line {
+    text-align: center; font-size: 12.5px; color: #475467; font-weight: 500;
+    margin-top: 14px; line-height: 1.6;
+  }
+
+  .lite-results {
+    margin-top: 14px; flex: 1; min-height: 0; overflow-y: auto;
+    display: flex; flex-direction: column; gap: 8px; padding: 2px 2px 14px;
+  }
+  @keyframes liteRowIn {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  .lite-res-row {
+    background: rgba(255, 255, 255, 0.88);
+    backdrop-filter: blur(16px); -webkit-backdrop-filter: blur(16px);
+    border: 1px solid rgba(229, 234, 242, 0.95);
+    border-radius: 15px; padding: 12px 14px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    box-shadow: 0 2px 8px rgba(15, 23, 42, 0.03);
+    transition: transform .16s ease, box-shadow .16s ease, border-color .16s ease, background .16s ease;
+    animation: liteRowIn .2s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .lite-res-row:hover, .lite-res-row.kbd-focus {
+    background: #ffffff;
+    border-color: var(--accent-border);
+    box-shadow: 0 8px 22px rgba(0, 119, 237, 0.08);
+    transform: translateY(-1px);
+  }
+  .lite-res-row.kbd-focus { box-shadow: 0 0 0 2px rgba(0, 119, 237, 0.22), 0 8px 22px rgba(0, 119, 237, 0.08); }
+  .lite-res-left { display: flex; align-items: center; gap: 12px; min-width: 0; flex: 1; }
+  .lite-res-info { min-width: 0; flex: 1; }
+  .lite-res-title {
+    font-size: 14px; font-weight: 600; color: var(--text);
+    display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .lite-res-domain {
+    font-size: 11px; color: var(--muted); background: var(--surface-subtle);
+    border: 1px solid var(--border); border-radius: 99px; padding: 1px 7px; font-weight: 500;
+  }
+  .lite-res-sub {
+    font-size: 12.5px; color: var(--muted); margin-top: 2px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .lite-res-secret {
+    margin-top: 6px; padding: 5px 10px; border-radius: 8px;
+    background: var(--surface-subtle); border: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12.5px;
+    color: var(--text); word-break: break-all; display: none;
+  }
+  .lite-res-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .lite-copy-btn {
+    transition: all .18s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+  .lite-copy-btn.copied {
+    background: #10b981 !important; border-color: #10b981 !important; color: #fff !important;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.28) !important;
+  }
+
+  .lite-import-card {
+    background: rgba(255, 255, 255, 0.90);
+    backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+    border: 1px solid rgba(226, 232, 240, 0.95);
+    border-radius: 20px; padding: 20px;
+    box-shadow: var(--shadow-md);
+    display: flex; flex-direction: column; gap: 14px;
+    animation: liteRowIn .22s cubic-bezier(0.22, 1, 0.36, 1) both;
+  }
+  .lite-quick-row {
+    display: grid; grid-template-columns: 1.1fr 1.2fr 1fr auto; gap: 8px;
+  }
+  .lite-quick-row input {
+    width: 100%; padding: 9px 12px; border-radius: 10px;
+    border: 1px solid var(--border); background: #fff;
+    font-size: 13px; color: var(--text); outline: none; transition: border-color .16s, box-shadow .16s;
+  }
+  .lite-quick-row input:focus {
+    border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0, 119, 237, 0.10);
+  }
+  .lite-drop-zone {
+    border: 1.5px dashed var(--border-strong); border-radius: 14px;
+    padding: 12px 14px; background: rgba(248, 250, 252, 0.72);
+    transition: border-color .18s, background .18s, box-shadow .18s;
+  }
+  .lite-drop-zone.dragover {
+    border-color: var(--accent); background: rgba(0, 119, 237, 0.05);
+    box-shadow: 0 0 0 3px rgba(0, 119, 237, 0.10);
+  }
+  .lite-drop-zone textarea {
+    width: 100%; border: none; outline: none; background: transparent; resize: vertical;
+    min-height: 92px; font-size: 13.5px; line-height: 1.6; color: var(--text); font-family: inherit;
+  }
+  .lite-drop-overlay {
+    position: fixed; inset: 16px; z-index: 90; border-radius: 24px;
+    border: 2px dashed var(--accent);
+    background: rgba(240, 248, 255, 0.88);
+    backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    display: none; align-items: center; justify-content: center; flex-direction: column; gap: 10px;
+    color: var(--accent); pointer-events: none;
+  }
+  body.mode-lite.lite-dragging .lite-drop-overlay { display: flex; }
 </style>
 </head>
 <body>
-<div class="daylight-wash"></div>
+<div class="daylight-wash">
+  <div class="daylight-mesh"></div>
+  <!-- 立体流光丝绸波纹（macOS Sonoma 风格清晰折光边缘 + 暖霞渐变） -->
+  <svg class="ambient-silk" viewBox="0 0 1440 900" preserveAspectRatio="none" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="silkAmber" x1="0%" y1="0%" x2="100%" y2="85%">
+        <stop offset="0%" stop-color="#fb923c" stop-opacity="0.46"/>
+        <stop offset="50%" stop-color="#f43f5e" stop-opacity="0.28"/>
+        <stop offset="100%" stop-color="#fef3c7" stop-opacity="0.04"/>
+      </linearGradient>
+      <linearGradient id="silkRose" x1="100%" y1="0%" x2="0%" y2="100%">
+        <stop offset="0%" stop-color="#e879f9" stop-opacity="0.34"/>
+        <stop offset="52%" stop-color="#fb7185" stop-opacity="0.30"/>
+        <stop offset="100%" stop-color="#fde68a" stop-opacity="0.05"/>
+      </linearGradient>
+      <linearGradient id="silkGold" x1="0%" y1="100%" x2="100%" y2="10%">
+        <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.40"/>
+        <stop offset="55%" stop-color="#fdba74" stop-opacity="0.26"/>
+        <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+      </linearGradient>
+      <linearGradient id="silkPearl" x1="20%" y1="0%" x2="80%" y2="100%">
+        <stop offset="0%" stop-color="#ffffff" stop-opacity="0.62"/>
+        <stop offset="55%" stop-color="#fff7ed" stop-opacity="0.22"/>
+        <stop offset="100%" stop-color="#ffffff" stop-opacity="0.0"/>
+      </linearGradient>
+    </defs>
+    <path d="M-80,140 C260,-30 560,310 920,130 C1180,0 1340,120 1540,40 L1540,940 L-80,940 Z"
+          fill="url(#silkAmber)" stroke="rgba(255,255,255,0.52)" stroke-width="1.4"/>
+    <path d="M-100,480 C220,300 620,640 1020,380 C1240,240 1390,320 1540,250 L1540,940 L-100,940 Z"
+          fill="url(#silkRose)" stroke="rgba(255,255,255,0.58)" stroke-width="1.5"/>
+    <path d="M-80,720 C300,510 740,830 1140,560 C1310,445 1430,490 1540,440 L1540,940 L-80,940 Z"
+          fill="url(#silkGold)" stroke="rgba(255,255,255,0.65)" stroke-width="1.5"/>
+    <path d="M120,-40 C420,190 760,30 1120,230 C1310,335 1440,260 1540,310 L1540,-40 Z"
+          fill="url(#silkPearl)" stroke="rgba(255,255,255,0.68)" stroke-width="1.2"/>
+  </svg>
+  <div class="dot-matrix"></div>
+  <div class="sunbeam-prism"></div>
+  <div class="glass-orb o1"></div>
+  <div class="glass-orb o2"></div>
+  <div class="glass-orb o3"></div>
+</div>
 
 <!-- 统一轻提示（支持带「撤销」动作） -->
 <div class="toast-float" id="toastEl">
@@ -692,6 +1019,13 @@
               <span id="aiStateBadge">AI 接入接口 (MCP)</span>
             </span>
           </button>
+          <button class="nav-item" onclick="openAiModelModal()">
+            <span class="nav-left">
+              <svg class="ico" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/></svg>
+              <span>AI 解析模型</span>
+            </span>
+            <span class="tag" id="sidebarAiModelPill">未配置</span>
+          </button>
           <button class="nav-item" id="btnToggleMask" onclick="toggleAccountMask()">
             <span class="nav-left">
               <svg class="ico" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
@@ -718,11 +1052,20 @@
   </aside>
 
   <section class="workspace">
+    <!-- 顶部模式切换条（一键切换 简洁版 Lite / 专业版 Pro） -->
+    <div class="pro-topbar">
+      <div class="mode-switcher is-pro" id="proModeSwitcher" title="一键切换 简洁版 Lite / 专业版 Pro">
+        <div class="mode-thumb"></div>
+        <button type="button" class="mode-seg" data-mode="lite" onclick="setUiMode('lite')">简洁 Lite</button>
+        <button type="button" class="mode-seg active" data-mode="pro" onclick="setUiMode('pro')">专业 Pro</button>
+      </div>
+    </div>
+
     <!-- 顶部搜索栏 -->
     <div class="spotlight-wrap" id="searchHero">
       <div class="spotlight">
         <svg class="ico" style="color:var(--muted-light);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-        <input id="filterInput" placeholder="搜索网站、账号、邮箱或手机号（如 163.com / 15709298119）" oninput="onSearchInput()" />
+        <input id="filterInput" placeholder="搜索网站、账号、邮箱或手机号（如 163.com / 157xxxxxx119）" oninput="onSearchInput()" />
         <button id="btnClearSearch" class="btn ghost sm" style="display:none;" onclick="clearSearchInput()">清空</button>
       </div>
       <div class="quick-bar" style="justify-content:flex-end;">
@@ -801,7 +1144,8 @@
               <button class="btn sm" onclick="document.getElementById('csvFilePicker').click()">选择 CSV 文件</button>
               <span class="muted">支持拖放文件，粘贴 CSV 自动批量识别</span>
             </div>
-            <div style="display:flex;gap:8px;">
+            <div style="display:flex;gap:8px;align-items:center;">
+              <button class="btn sm" id="btnProAiConfig" onclick="openAiModelModal()" title="配置大模型 API 用于自然语言/语音智能入库解析">AI 解析配置</button>
               <button class="btn" onclick="startVoice('ingest')">语音输入</button>
               <button class="btn primary" onclick="runIngest()">识别并保存</button>
             </div>
@@ -854,6 +1198,95 @@
       <div class="graph-tooltip" id="graphTooltip" onmouseenter="tooltipHovered=true" onmouseleave="tooltipHovered=false;scheduleHideTooltip()"></div>
     </div>
   </section>
+</div>
+
+<!-- 简洁版 Lite 极简舞台（仅保留 搜索 + 导入，零冗余） -->
+<div class="lite-stage" id="liteStage">
+  <div class="lite-topbar">
+    <div class="lite-brand">
+      <div class="brand-mark" style="width:26px;height:26px;border-radius:8px;">
+        <svg class="ico sm" viewBox="0 0 24 24"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+      </div>
+      <span>灵钥 KeyGraph</span>
+      <button type="button" class="lite-mcp-pill" onclick="openAiModal()" title="配置 MCP 接入 AI Agent（Cursor / Claude / Antigravity 等）">
+        <svg class="ico sm" style="width:12px;height:12px;" viewBox="0 0 24 24"><path d="M12 2v4"/><path d="M12 18v4"/><path d="m4.93 4.93 2.83 2.83"/><path d="m16.24 16.24 2.83 2.83"/><path d="M2 12h4"/><path d="M18 12h4"/><path d="m4.93 19.07 2.83-2.83"/><path d="m16.24 7.76 2.83-2.83"/></svg>
+        <span>MCP</span>
+      </button>
+    </div>
+    <div class="mode-switcher" id="liteModeSwitcher" title="一键切换 简洁版 Lite / 专业版 Pro">
+      <div class="mode-thumb"></div>
+      <button type="button" class="mode-seg active" data-mode="lite" onclick="setUiMode('lite')">简洁 Lite</button>
+      <button type="button" class="mode-seg" data-mode="pro" onclick="setUiMode('pro')">专业 Pro</button>
+    </div>
+  </div>
+
+  <div class="lite-center" id="liteCenter">
+    <div class="lite-tabs-wrap">
+      <div class="lite-tabs" id="liteTabs">
+        <div class="lite-tab-thumb"></div>
+        <button type="button" class="lite-tab-btn active" id="liteTabSearch" onclick="switchLiteTab('search')">
+          <svg class="ico sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <span>搜索</span>
+        </button>
+        <button type="button" class="lite-tab-btn" id="liteTabImport" onclick="switchLiteTab('import')">
+          <svg class="ico sm" viewBox="0 0 24 24"><path d="M12 5v14"/><path d="M5 12h14"/></svg>
+          <span>导入</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Lite 搜索面板 -->
+    <div id="liteSearchPane" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+      <div class="lite-spotlight">
+        <svg class="ico" style="color:var(--accent);" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input id="liteSearchInput" placeholder="搜索网站、账号、邮箱或手机号…" oninput="onLiteSearchInput()" onkeydown="onLiteSearchKeydown(event)" />
+        <button id="btnLiteClearSearch" class="btn ghost sm" style="display:none;" onclick="clearLiteSearch()">清空</button>
+        <span class="kbd" id="liteKbdHint">⌘K</span>
+      </div>
+      <div class="lite-hint-line" id="liteSearchHint">输入关键词即时搜索 · ↑↓ 切换 · 回车一键复制密码 · 拖放 CSV 至窗口可直接导入</div>
+      <div class="lite-results" id="liteResults"></div>
+    </div>
+
+    <!-- Lite 导入面板 -->
+    <div id="liteImportPane" style="display:none;">
+      <div class="lite-import-card">
+        <div class="lite-quick-row">
+          <input id="liteQaSite" placeholder="网站或名称（如 bilibili.com）" onkeydown="if(event.key==='Enter') submitLiteQuickAdd()" />
+          <input id="liteQaUser" placeholder="账号 / 邮箱 / 手机号" onkeydown="if(event.key==='Enter') submitLiteQuickAdd()" />
+          <input id="liteQaPass" type="text" placeholder="密码（可选）" onkeydown="if(event.key==='Enter') submitLiteQuickAdd()" />
+          <button class="btn primary" onclick="submitLiteQuickAdd()">+ 保存</button>
+        </div>
+
+        <div class="lite-drop-zone" id="liteDropZone"
+             ondragover="event.preventDefault();this.classList.add('dragover')"
+             ondragleave="this.classList.remove('dragover')"
+             ondrop="handleLiteDrop(event)">
+          <textarea id="liteIngestInput" placeholder="把 Chrome / Safari / Edge 导出的 .csv 文件拖到这里，&#10;或直接粘贴 CSV 内容 / 一段随口记的账号信息…"></textarea>
+        </div>
+
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+          <div style="display:flex;align-items:center;gap:8px;">
+            <input type="file" id="liteCsvPicker" accept=".csv,.txt" style="display:none;" onchange="handleLiteCsvPick(this)" />
+            <button class="btn sm" onclick="document.getElementById('liteCsvPicker').click()">选择 CSV 文件</button>
+            <span class="muted" style="font-size:12px;">支持拖放与批量识别</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;">
+            <button class="btn sm" id="btnLiteAiConfig" onclick="openAiModelModal()" title="配置 AI 大模型解析语音和随口记">AI 解析配置</button>
+            <button class="btn" id="btnLiteVoice" onclick="startVoice('lite')">语音输入</button>
+            <button class="btn primary" onclick="runLiteIngest()">识别并保存</button>
+          </div>
+        </div>
+
+        <div class="answer-banner" id="liteIngestResult" style="margin-top:2px;"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="lite-drop-overlay" id="liteDropOverlay">
+  <svg class="ico lg" style="width:36px;height:36px;" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+  <div style="font-size:16px;font-weight:700;">松手立即导入到灵钥</div>
+  <div style="font-size:12.5px;color:var(--muted);">支持 Chrome / Safari / Edge 导出的 CSV 或账号文本</div>
 </div>
 
 <!-- 通用优雅提示/确认弹窗 -->
@@ -991,6 +1424,49 @@
   </div>
 </div>
 
+<!-- AI 智能解析模型配置弹窗 -->
+<div class="modal-mask" id="aiModelModal">
+  <div class="modal-card" style="width:460px;">
+    <h2>AI 智能解析配置</h2>
+    <p class="muted" style="margin-bottom:12px;">配置 OpenAI 兼容大模型后，语音输入或随口记将由 AI 自动精准拆解网站、账号与密码（API Key 使用本地恢复密钥 AES-256-GCM 加密保存，绝不外泄）。</p>
+
+    <div class="field">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);">
+        <input type="checkbox" id="aiCfgEnabled" style="width:auto;" /> 启用 AI 智能入库解析
+      </label>
+    </div>
+
+    <div class="field">
+      <label>快捷预设</label>
+      <div class="chips">
+        <button type="button" class="chip" onclick="applyAiPreset('deepseek')">DeepSeek</button>
+        <button type="button" class="chip" onclick="applyAiPreset('openai')">OpenAI</button>
+        <button type="button" class="chip" onclick="applyAiPreset('qwen')">通义千问</button>
+        <button type="button" class="chip" onclick="applyAiPreset('ollama')">本地 Ollama</button>
+      </div>
+    </div>
+
+    <div class="field">
+      <label>接口地址 (Base URL)</label>
+      <input type="text" id="aiCfgBaseUrl" placeholder="https://api.deepseek.com/v1" />
+    </div>
+    <div class="field">
+      <label>模型名称 (Model)</label>
+      <input type="text" id="aiCfgModel" placeholder="deepseek-chat" />
+    </div>
+    <div class="field">
+      <label>API Key</label>
+      <input type="password" id="aiCfgApiKey" placeholder="输入 sk-...（本地 Ollama 可留空）" />
+    </div>
+
+    <div id="aiCfgMsg" class="muted" style="min-height:18px;margin-bottom:10px;"></div>
+    <div style="display:flex;justify-content:flex-end;gap:8px;">
+      <button type="button" class="btn" onclick="document.getElementById('aiModelModal').style.display='none'">取消</button>
+      <button type="button" class="btn primary" onclick="saveAiModelConfig()">保存配置</button>
+    </div>
+  </div>
+</div>
+
 <!-- 浏览器扩展安装弹窗 -->
 <div class="modal-mask" id="extModal">
   <div class="modal-card" style="width:490px;">
@@ -1033,6 +1509,268 @@ let isBioPrompting = false;
 let showFullAccount = localStorage.getItem('kg_show_full_account') === '1';
 let customCats = JSON.parse(localStorage.getItem('kg_custom_categories') || '[]');
 let nodeCatMap = JSON.parse(localStorage.getItem('kg_node_cat_map') || '{}');
+let uiMode = localStorage.getItem('kg_ui_mode') || 'lite';
+let liteTab = 'search';
+let liteSearchHitIds = new Set();
+let liteSearchSeq = 0;
+let liteFocusIdx = -1;
+let liteVisibleItems = [];
+
+function setUiMode(mode, silent = false) {
+  uiMode = mode === 'lite' ? 'lite' : 'pro';
+  localStorage.setItem('kg_ui_mode', uiMode);
+  document.body.classList.toggle('mode-lite', uiMode === 'lite');
+  document.querySelectorAll('.mode-switcher').forEach((sw) => {
+    sw.classList.toggle('is-pro', uiMode === 'pro');
+    sw.querySelectorAll('.mode-seg').forEach((b) => {
+      b.classList.toggle('active', b.getAttribute('data-mode') === uiMode);
+    });
+  });
+  if (uiMode === 'lite') {
+    updateLiteLayoutState();
+    renderLiteResults();
+    if (liteTab === 'search') {
+      setTimeout(() => {
+        const inp = document.getElementById('liteSearchInput');
+        if (inp) inp.focus();
+      }, 120);
+    }
+  } else {
+    renderAccountList();
+    if (currentView === 'graph') resizeCanvas();
+  }
+  if (!silent) showToast(uiMode === 'lite' ? '已切换至简洁版 Lite（仅搜索与导入）' : '已切换至专业版 Pro');
+}
+
+function updateLiteLayoutState() {
+  const center = document.getElementById('liteCenter');
+  const q = (document.getElementById('liteSearchInput')?.value || '').trim();
+  if (center) center.classList.toggle('engaged', liteTab === 'import' || q.length > 0);
+}
+
+function switchLiteTab(tab) {
+  liteTab = tab === 'import' ? 'import' : 'search';
+  const tabs = document.getElementById('liteTabs');
+  if (tabs) tabs.classList.toggle('is-import', liteTab === 'import');
+  document.getElementById('liteTabSearch')?.classList.toggle('active', liteTab === 'search');
+  document.getElementById('liteTabImport')?.classList.toggle('active', liteTab === 'import');
+  document.getElementById('liteSearchPane').style.display = liteTab === 'search' ? 'flex' : 'none';
+  document.getElementById('liteImportPane').style.display = liteTab === 'import' ? 'block' : 'none';
+  updateLiteLayoutState();
+  setTimeout(() => {
+    const target = document.getElementById(liteTab === 'search' ? 'liteSearchInput' : 'liteQaSite');
+    if (target) target.focus();
+  }, 80);
+}
+
+async function onLiteSearchInput() {
+  const inp = document.getElementById('liteSearchInput');
+  const val = inp ? inp.value : '';
+  document.getElementById('btnLiteClearSearch').style.display = val ? 'inline-flex' : 'none';
+  document.getElementById('liteKbdHint').style.display = val ? 'none' : 'inline-block';
+  liteFocusIdx = -1;
+  updateLiteLayoutState();
+  const seq = ++liteSearchSeq;
+  const q = val.trim();
+  renderLiteResults();
+  if (q) {
+    await new Promise((r) => setTimeout(r, 200));
+    if (seq !== liteSearchSeq) return;
+    try {
+      const r = await api('/api/accounts/lookup?q=' + encodeURIComponent(q));
+      if (seq !== liteSearchSeq) return;
+      liteSearchHitIds = new Set((r.matches || []).map((m) => m.id));
+    } catch (e) {
+      if (seq !== liteSearchSeq) return;
+      liteSearchHitIds = new Set();
+    }
+  } else {
+    liteSearchHitIds = new Set();
+  }
+  renderLiteResults();
+}
+
+function clearLiteSearch() {
+  const inp = document.getElementById('liteSearchInput');
+  if (inp) { inp.value = ''; inp.focus(); }
+  liteSearchHitIds = new Set();
+  liteFocusIdx = -1;
+  onLiteSearchInput();
+}
+
+function onLiteSearchKeydown(e) {
+  if (e.key === 'Escape') {
+    if (e.target.value) { clearLiteSearch(); e.preventDefault(); }
+    return;
+  }
+  if (!liteVisibleItems.length) return;
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    liteFocusIdx = (liteFocusIdx + 1) % liteVisibleItems.length;
+    highlightLiteFocus();
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    liteFocusIdx = liteFocusIdx <= 0 ? liteVisibleItems.length - 1 : liteFocusIdx - 1;
+    highlightLiteFocus();
+  } else if (e.key === 'Enter') {
+    const idx = liteFocusIdx >= 0 ? liteFocusIdx : 0;
+    const item = liteVisibleItems[idx];
+    if (item) {
+      e.preventDefault();
+      const btn = document.getElementById('liteCopyPass_' + item.id);
+      liteCopySecret(item.id, 'password', btn);
+    }
+  }
+}
+
+function highlightLiteFocus() {
+  const rows = document.querySelectorAll('#liteResults .lite-res-row');
+  rows.forEach((r, i) => {
+    const active = i === liteFocusIdx;
+    r.classList.toggle('kbd-focus', active);
+    if (active) r.scrollIntoView({ block: 'nearest' });
+  });
+}
+
+function renderLiteResults() {
+  const box = document.getElementById('liteResults');
+  const hintEl = document.getElementById('liteSearchHint');
+  if (!box) return;
+  const nodes = fullData.graph.nodes || [];
+  const q = (document.getElementById('liteSearchInput')?.value || '').trim().toLowerCase();
+  if (!q) {
+    liteVisibleItems = [];
+    box.innerHTML = '';
+    if (hintEl) {
+      hintEl.style.display = 'block';
+      hintEl.textContent = `已加密保护 ${nodes.length} 条凭证 · 输入即搜，↑↓ 选择，回车直复制密码 · 拖放 CSV 至窗口可直接导入`;
+    }
+    return;
+  }
+  if (hintEl) hintEl.style.display = 'none';
+  const matched = nodes.filter((n) => {
+    if (liteSearchHitIds.has(n.id)) return true;
+    const hay = [n.title, n.domain, n.identifierHint, n.fullUsername, n.notes].filter(Boolean).join(' ').toLowerCase();
+    return hay.includes(q);
+  });
+  liteVisibleItems = matched.slice(0, 40);
+  if (!liteVisibleItems.length) {
+    box.innerHTML = '<div class="muted" style="text-align:center;padding:28px 12px;">没有找到匹配的账号，可点击上方「导入」快速添加</div>';
+    return;
+  }
+  box.innerHTML = liteVisibleItems.map((n, idx) => `
+    <div class="lite-res-row ${idx === liteFocusIdx ? 'kbd-focus' : ''}" style="animation-delay:${Math.min(idx * 18, 140)}ms;">
+      <div class="lite-res-left">
+        <div class="monogram" style="background:${avatarStyle(n.title)};">${escHtml(avatarChar(n.title))}</div>
+        <div class="lite-res-info">
+          <div class="lite-res-title">
+            <span style="overflow:hidden;text-overflow:ellipsis;">${escHtml(n.title)}</span>
+            ${n.domain ? `<span class="lite-res-domain">${escHtml(n.domain)}</span>` : ''}
+          </div>
+          <div class="lite-res-sub">${escHtml(displayAccountName(n) || '未填写账号')}</div>
+          <div class="lite-res-secret" id="liteSec_${n.id}" data-shown="0"></div>
+        </div>
+      </div>
+      <div class="lite-res-actions">
+        ${n.hasSecret ? `<button class="btn ghost sm" id="liteEye_${n.id}" onclick="liteToggleReveal('${n.id}')" title="显示或隐藏密码">显示</button>` : ''}
+        <button class="btn sm lite-copy-btn" id="liteCopyUser_${n.id}" onclick="liteCopySecret('${n.id}', 'username', this)">复制账号</button>
+        ${n.hasSecret ? `<button class="btn primary sm lite-copy-btn" id="liteCopyPass_${n.id}" onclick="liteCopySecret('${n.id}', 'password', this)">复制密码</button>` : ''}
+      </div>
+    </div>
+  `).join('');
+}
+
+async function liteCopySecret(id, field, btn) {
+  try {
+    const r = await api('/api/reveal/' + id, { method: 'POST' });
+    const sec = r.secret || {};
+    const val = field === 'username' ? (sec.username || '') : (sec.password || sec.apiKey || sec.username || '');
+    if (!val) { showToast(field === 'username' ? '该条目未保存账号' : '该条目未保存密码'); return; }
+    const ok = await copyToClipboard(val);
+    if (ok && btn) {
+      const orig = btn.dataset.orig || btn.textContent;
+      btn.dataset.orig = orig;
+      btn.classList.add('copied');
+      btn.textContent = '✓ 已复制';
+      clearTimeout(btn._t);
+      btn._t = setTimeout(() => {
+        btn.classList.remove('copied');
+        btn.textContent = orig;
+      }, 1500);
+    }
+    showToast(ok ? (field === 'username' ? '账号已复制' : '密码已复制') : '复制失败，请点「显示」手动复制');
+  } catch (e) {
+    showToast('读取失败：' + e.message);
+  }
+}
+
+async function liteToggleReveal(id) {
+  const secEl = document.getElementById('liteSec_' + id);
+  const eyeBtn = document.getElementById('liteEye_' + id);
+  if (!secEl) return;
+  if (secEl.getAttribute('data-shown') === '1') {
+    secEl.style.display = 'none';
+    secEl.textContent = '';
+    secEl.setAttribute('data-shown', '0');
+    if (eyeBtn) eyeBtn.textContent = '显示';
+    return;
+  }
+  try {
+    const r = await api('/api/reveal/' + id, { method: 'POST' });
+    const sec = r.secret || {};
+    const parts = [];
+    if (sec.username) parts.push('账号: ' + sec.username);
+    if (sec.password || sec.apiKey) parts.push('密码: ' + (sec.password || sec.apiKey));
+    secEl.textContent = parts.join('   ·   ') || '(无明文密码)';
+    secEl.style.display = 'block';
+    secEl.setAttribute('data-shown', '1');
+    if (eyeBtn) eyeBtn.textContent = '隐藏';
+  } catch (e) {
+    showToast('读取失败：' + e.message);
+  }
+}
+
+async function submitLiteQuickAdd() {
+  const site = document.getElementById('liteQaSite').value.trim();
+  const user = document.getElementById('liteQaUser').value.trim();
+  const pass = document.getElementById('liteQaPass').value;
+  if (!site && !user) { showToast('请至少填写网站名称或账号'); return; }
+  const domain = /[a-z0-9-]+\.[a-z]{2,}/i.test(site) ? site.replace(/^https?:\/\//i, '').split('/')[0] : '';
+  try {
+    await api('/api/accounts', { method: 'POST', body: JSON.stringify({ title: site || user, domain, username: user, password: pass }) });
+    document.getElementById('liteQaSite').value = '';
+    document.getElementById('liteQaUser').value = '';
+    document.getElementById('liteQaPass').value = '';
+    const box = document.getElementById('liteIngestResult');
+    if (box) { box.style.display = 'block'; box.textContent = `✓ 已安全存入「${site || user}」`; }
+    showToast(`已保存：${site || user}`);
+    await refreshAll();
+  } catch (e) { showToast('保存失败：' + e.message); }
+}
+
+function handleLiteDrop(e) {
+  e.preventDefault();
+  document.getElementById('liteDropZone')?.classList.remove('dragover');
+  document.body.classList.remove('lite-dragging');
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => importCsvRawText(String(reader.result || ''), true);
+  reader.readAsText(file, 'utf-8');
+}
+
+function handleLiteCsvPick(input) {
+  const file = input.files && input.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => importCsvRawText(String(reader.result || ''), true);
+  reader.readAsText(file, 'utf-8');
+  input.value = '';
+}
+
+function runLiteIngest() {
+  return runIngest(true);
+}
 
 const BASE_CATEGORIES = [
   { id: 'dev',      color: '#0d9488', label: '开发与云' },
@@ -1443,6 +2181,7 @@ async function lockVault() {
 async function refreshAll() {
   updateMaskPill();
   fullData = await api(showFullAccount ? '/api/graph?unmask=1' : '/api/graph');
+  updateAiBadges(fullData.aiConfig);
   const { nodes, edges } = fullData.graph;
   const blCount = (fullData.blacklist || []).length;
   document.getElementById('statsLine').textContent = `共 ${nodes.length} 项 · 健康度 ${fullData.audit.healthScore}`;
@@ -1470,6 +2209,7 @@ async function refreshAll() {
   }
   syncLayoutNodes();
   renderGraph();
+  if (uiMode === 'lite') renderLiteResults();
 }
 
 function catSvg(idx) {
@@ -1530,6 +2270,7 @@ function selectCategory(catId) {
   renderAccountList();
   syncLayoutNodes();
   renderGraph();
+  if (uiMode === 'lite') renderLiteResults();
 }
 
 function toggleSelectMode() {
@@ -2354,6 +3095,7 @@ async function onSearchInput() {
   renderAccountList();
   syncLayoutNodes();
   renderGraph();
+  if (uiMode === 'lite') renderLiteResults();
 }
 function clearSearchInput() {
   document.getElementById('filterInput').value = '';
@@ -2390,8 +3132,9 @@ async function submitQuickAdd() {
   }
 }
 
-async function importCsvRawText(csvText) {
-  const box = document.getElementById('ingestResultBox');
+async function importCsvRawText(csvText, isLite = false) {
+  const box = document.getElementById(isLite ? 'liteIngestResult' : 'ingestResultBox');
+  const inp = document.getElementById(isLite ? 'liteIngestInput' : 'ingestInput');
   box.style.display = 'block';
   box.textContent = '正在导入并自动去重补全…';
   try {
@@ -2400,7 +3143,7 @@ async function importCsvRawText(csvText) {
     let txt = `导入完成：扫描 ${s.scanned} 条 → 新增 ${s.created} · 合并 ${s.merged} · 关联邮箱 ${s.autoLinked}`;
     if (s.blockedSkipped > 0) txt += ` · 黑名单跳过 ${s.blockedSkipped} 条`;
     box.textContent = txt;
-    document.getElementById('ingestInput').value = '';
+    if (inp) inp.value = '';
     await refreshAll();
   } catch (e) { box.textContent = '导入失败：' + e.message; }
 }
@@ -2460,42 +3203,50 @@ async function importInlineFile(filePath) {
   } catch (e) { box.textContent = '导入失败：' + e.message; }
 }
 
-async function runIngest() {
-  const text = document.getElementById('ingestInput').value.trim();
+async function runIngest(isLite = false) {
+  const inp = document.getElementById(isLite ? 'liteIngestInput' : 'ingestInput');
+  const text = (inp ? inp.value : '').trim();
   if (!text) return;
   // 自动识别粘贴的内容是不是浏览器 CSV（含表头或每行至少 3 个逗号）
   const firstLine = text.split(/\r?\n/)[0] || '';
   if (/(url|username|password)/i.test(firstLine) && /,/.test(firstLine) || (firstLine.split(',').length >= 4 && /https?:\/\//i.test(text))) {
-    await importCsvRawText(text);
+    await importCsvRawText(text, isLite);
     return;
   }
-  const box = document.getElementById('ingestResultBox');
+  const box = document.getElementById(isLite ? 'liteIngestResult' : 'ingestResultBox');
   box.style.display = 'block';
   box.textContent = '正在识别并保存…';
   try {
     const r = await api('/api/smart/command', { method: 'POST', body: JSON.stringify({ text, mode: 'ingest' }) });
     box.textContent = String(r.result.answer || '').trim();
-    document.getElementById('ingestInput').value = '';
+    if (inp) inp.value = '';
     await refreshAll();
   } catch (e) { box.textContent = '保存失败：' + e.message; }
 }
 
+function getActiveVoiceTargets() {
+  const isLite = uiMode === 'lite';
+  return {
+    isLite,
+    inp: document.getElementById(isLite ? 'liteIngestInput' : 'ingestInput'),
+    box: document.getElementById(isLite ? 'liteIngestResult' : 'ingestResultBox'),
+    btn: document.getElementById(isLite ? 'btnLiteVoice' : '') || document.querySelector('button[onclick*="startVoice"]'),
+  };
+}
+
 function startVoice() {
-  const inp = document.getElementById('ingestInput');
-  const box = document.getElementById('ingestResultBox');
+  const { isLite, inp, box } = getActiveVoiceTargets();
   if (inp) inp.focus();
   if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphDictation) {
     window.webkit.messageHandlers.keygraphDictation.postMessage(1);
-    box.style.display = 'block';
-    box.textContent = '已唤起 macOS 系统听写，请直接说话（若未弹出麦克风图标，请按系统听写快捷键 Fn×2 或 F5，说完点「识别并保存」）。';
     return;
   }
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { box.style.display = 'block'; box.textContent = '请使用系统听写快捷键（Fn×2 或 F5）输入语音内容。'; return; }
   const rec = new SR(); rec.lang = 'zh-CN';
   rec.onresult = (e) => {
-    inp.value = e.results[0][0].transcript;
-    runIngest();
+    if (inp) inp.value = e.results[0][0].transcript;
+    runIngest(isLite);
   };
   rec.onerror = (e) => {
     box.style.display = 'block';
@@ -2509,14 +3260,75 @@ function startVoice() {
   }
 }
 
+window.onNativeSpeechState = function(listening) {
+  const { box } = getActiveVoiceTargets();
+  document.querySelectorAll('button[onclick*="startVoice"]').forEach((b) => {
+    b.textContent = listening ? '停止语音' : '语音输入';
+  });
+  if (listening && box) {
+    box.style.display = 'block';
+    box.textContent = '🎙️ 正在聆听，请直接说话…（说完再点「停止语音」或「识别并保存」）';
+  }
+};
+window.onNativeSpeechText = function(text) {
+  const { inp } = getActiveVoiceTargets();
+  if (inp && text) inp.value = text;
+};
+window.onNativeSpeechError = function(msg) {
+  const { box } = getActiveVoiceTargets();
+  if (box) {
+    box.style.display = 'block';
+    box.textContent = msg || '语音识别失败';
+  }
+};
+
 window.addEventListener('keydown', (e) => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
     e.preventDefault();
+    if (uiMode === 'lite') {
+      if (liteTab !== 'search') switchLiteTab('search');
+      const inp = document.getElementById('liteSearchInput');
+      if (inp) { inp.focus(); inp.select(); }
+      return;
+    }
     if (currentView === 'ingest') switchView('cards');
     const inp = document.getElementById('filterInput');
     inp.focus(); inp.select();
   }
 });
+
+// 简洁版全局拖放 CSV 导入体验
+let _liteDragDepth = 0;
+window.addEventListener('dragenter', (e) => {
+  if (uiMode !== 'lite') return;
+  if (e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) {
+    _liteDragDepth++;
+    document.body.classList.add('lite-dragging');
+  }
+});
+window.addEventListener('dragleave', () => {
+  if (uiMode !== 'lite') return;
+  _liteDragDepth = Math.max(0, _liteDragDepth - 1);
+  if (_liteDragDepth === 0) document.body.classList.remove('lite-dragging');
+});
+window.addEventListener('dragover', (e) => {
+  if (uiMode === 'lite') e.preventDefault();
+});
+window.addEventListener('drop', (e) => {
+  if (uiMode !== 'lite') return;
+  _liteDragDepth = 0;
+  document.body.classList.remove('lite-dragging');
+  if (e.target && e.target.closest && e.target.closest('#liteDropZone')) return;
+  const file = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if (!file) return;
+  e.preventDefault();
+  switchLiteTab('import');
+  const reader = new FileReader();
+  reader.onload = () => importCsvRawText(String(reader.result || ''), true);
+  reader.readAsText(file, 'utf-8');
+});
+
+setUiMode(uiMode, true);
 
 // ==================== 换号影响 / 填充审批 ====================
 function renderAlertBar() {
@@ -2687,6 +3499,82 @@ function saveKeepAlivePref() {
   document.getElementById('prefCopyAuthMsg').textContent = on
     ? '已开启：关闭窗口后仍保留在顶部菜单栏'
     : '已关闭：关闭窗口后将完全退出应用';
+}
+
+const AI_PRESETS = {
+  deepseek: { provider: 'deepseek', baseUrl: 'https://api.deepseek.com/v1', model: 'deepseek-chat' },
+  openai:   { provider: 'openai',   baseUrl: 'https://api.openai.com/v1',   model: 'gpt-4o-mini' },
+  qwen:     { provider: 'qwen',     baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-plus' },
+  ollama:   { provider: 'ollama',   baseUrl: 'http://127.0.0.1:11434/v1',   model: 'qwen2.5:7b' },
+};
+let _aiCfgProvider = 'deepseek';
+
+function updateAiBadges(cfg) {
+  const c = cfg || (fullData && fullData.aiConfig) || {};
+  const active = !!(c.enabled && (c.hasKey || c.provider === 'ollama'));
+  const label = active ? `AI 解析: ${c.model || '已启用'}` : 'AI 解析配置';
+  const b1 = document.getElementById('btnLiteAiConfig');
+  const b2 = document.getElementById('btnProAiConfig');
+  const pill = document.getElementById('sidebarAiModelPill');
+  if (b1) {
+    b1.textContent = label;
+    b1.className = active ? 'btn success sm' : 'btn sm';
+  }
+  if (b2) {
+    b2.textContent = label;
+    b2.className = active ? 'btn success sm' : 'btn sm';
+  }
+  if (pill) {
+    pill.textContent = active ? '已启用' : '未配置';
+    pill.className = active ? 'tag ok' : 'tag';
+  }
+}
+
+async function openAiModelModal() {
+  document.getElementById('aiCfgMsg').textContent = '';
+  document.getElementById('aiModelModal').style.display = 'flex';
+  try {
+    const r = await api('/api/ai/config');
+    const c = r.config || {};
+    _aiCfgProvider = c.provider || 'deepseek';
+    document.getElementById('aiCfgEnabled').checked = !!c.enabled;
+    document.getElementById('aiCfgBaseUrl').value = c.baseUrl || 'https://api.deepseek.com/v1';
+    document.getElementById('aiCfgModel').value = c.model || 'deepseek-chat';
+    document.getElementById('aiCfgApiKey').value = c.apiKey || '';
+  } catch (e) {
+    document.getElementById('aiCfgMsg').textContent = '读取配置失败：' + e.message;
+  }
+}
+
+function applyAiPreset(key) {
+  const p = AI_PRESETS[key];
+  if (!p) return;
+  _aiCfgProvider = p.provider;
+  document.getElementById('aiCfgBaseUrl').value = p.baseUrl;
+  document.getElementById('aiCfgModel').value = p.model;
+  document.getElementById('aiCfgEnabled').checked = true;
+}
+
+async function saveAiModelConfig() {
+  const msg = document.getElementById('aiCfgMsg');
+  const enabled = document.getElementById('aiCfgEnabled').checked;
+  const baseUrl = document.getElementById('aiCfgBaseUrl').value.trim();
+  const model = document.getElementById('aiCfgModel').value.trim();
+  const apiKey = document.getElementById('aiCfgApiKey').value.trim();
+  if (enabled && !baseUrl) { msg.textContent = '请填写接口地址 (Base URL)'; return; }
+  msg.textContent = '正在加密保存…';
+  try {
+    const r = await api('/api/ai/config', {
+      method: 'POST',
+      body: JSON.stringify({ enabled, provider: _aiCfgProvider, baseUrl, model, apiKey }),
+    });
+    fullData.aiConfig = r.config;
+    updateAiBadges(r.config);
+    document.getElementById('aiModelModal').style.display = 'none';
+    showToast(r.config.enabled ? `已启用 AI 解析（${r.config.model}）` : '已保存 AI 配置（当前未启用）');
+  } catch (e) {
+    msg.textContent = '保存失败：' + e.message;
+  }
 }
 async function createLease() {
   await api('/api/leases', { method: 'POST', body: JSON.stringify({ agentName: document.getElementById('leaseAgent').value, scope: document.getElementById('leaseScope').value, durationMinutes: Number(document.getElementById('leaseMins').value) || 15, maxUses: Number(document.getElementById('leaseUses').value) || 3 }) });

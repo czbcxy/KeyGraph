@@ -20,8 +20,9 @@
   }
   .search-bar input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(0,119,237,.12); }
   .list { flex: 1; overflow-y: auto; padding: 6px; }
-  .row { display: flex; align-items: center; gap: 9px; padding: 7px 8px; border-radius: 8px; }
+  .row { display: flex; flex-direction: column; gap: 6px; padding: 8px 9px; border-radius: 9px; }
   .row:hover { background: #f2f6fb; }
+  .row-main { display: flex; align-items: center; gap: 9px; width: 100%; }
   .mono {
     width: 28px; height: 28px; border-radius: 8px; flex-shrink: 0;
     display: flex; align-items: center; justify-content: center;
@@ -32,11 +33,20 @@
   .meta .s { font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .cp {
     border: 1px solid var(--border); background: #fff; border-radius: 7px;
-    font-size: 11.5px; padding: 4px 8px; cursor: pointer; color: var(--accent); flex-shrink: 0;
+    font-size: 11.5px; padding: 4px 9px; cursor: pointer; color: var(--text); flex-shrink: 0; font-weight: 500;
   }
-  .cp:hover { background: #eef6ff; border-color: var(--accent); }
-  .cp:disabled { color: var(--muted); cursor: default; }
-  .cp-btns { display: flex; flex-direction: column; gap: 4px; flex-shrink: 0; }
+  .cp:hover { background: #eef6ff; border-color: var(--accent); color: var(--accent); }
+  .cp.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .cp.primary:hover { background: #0066cc; border-color: #0066cc; color: #fff; }
+  .cp.copied { background: #10b981 !important; border-color: #10b981 !important; color: #fff !important; }
+  .cp:disabled { opacity: 0.6; cursor: default; }
+  .cp-btns { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .sec-box {
+    display: none; margin-left: 37px; padding: 6px 9px; border-radius: 7px;
+    background: #f8fafc; border: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 11.5px; line-height: 1.55;
+    color: var(--text); word-break: break-all;
+  }
   .empty { padding: 30px 14px; text-align: center; color: var(--muted); }
   .foot {
     padding: 7px 12px; border-top: 1px solid var(--border);
@@ -89,7 +99,8 @@ let prefs = { copyRequireAuth: true };
 let allNodes = null;          // /api/graph 节点（脱敏元数据）
 let hitIds = new Set();       // /api/accounts/lookup 明文用户名反查命中
 let seq = 0;
-let pwdVerify = null;         // 等待输入总密码完成验证的复制请求 { id }
+const urlParams = new URLSearchParams(location.search);
+let sessionAuthed = urlParams.get('authed') === '1';
 
 const AVATAR_COLORS = ['#e0435a','#0ea5e9','#f97316','#10b981','#8b5cf6','#0077ed','#e11d48','#0d9488'];
 function monoColor(t) { let h = 0; for (const c of String(t||'?')) h = (h*31 + c.charCodeAt(0)) >>> 0; return AVATAR_COLORS[h % AVATAR_COLORS.length]; }
@@ -98,8 +109,38 @@ async function boot() {
   status = await api('/api/status');
   try { const p = await api('/api/prefs'); prefs = p.prefs || prefs; } catch (e) {}
   if (!status.unlocked) return renderLocked();
+  if (prefs.copyRequireAuth === false) sessionAuthed = true;
+  if (!sessionAuthed) return renderVerifyGate();
+  $('q').disabled = false;
   await loadNodes();
   renderList();
+}
+
+function renderVerifyGate() {
+  $('q').disabled = true;
+  $('stat').textContent = '待授权查看';
+  $('list').innerHTML = `
+    <div class="auth">
+      <div style="font-weight:600;">授权本次快捷查看</div>
+      <div style="font-size:12px;color:var(--muted);">验证一次后，本次打开可自由查看和一键复制所有账号密码。</div>
+      <input type="password" id="vmp" placeholder="输入总密码授权" />
+      <button class="btn" id="vok">验证并打开列表</button>
+      <div class="err" id="verr"></div>
+    </div>`;
+  $('vmp').focus();
+  const go = async () => {
+    $('verr').textContent = '';
+    try {
+      await api('/api/vault/verify', { method: 'POST', body: JSON.stringify({ masterPassword: $('vmp').value }) });
+      sessionAuthed = true;
+      $('q').disabled = false;
+      await loadNodes();
+      renderList();
+      $('q').focus();
+    } catch (e) { $('verr').textContent = e.message; }
+  };
+  $('vok').onclick = go;
+  $('vmp').onkeydown = (e) => { if (e.key === 'Enter') go(); };
 }
 
 async function loadNodes() {
@@ -130,6 +171,7 @@ async function doPwdUnlock() {
   try {
     await api('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ masterPassword: $('mp').value }) });
     status.unlocked = true;
+    sessionAuthed = true;
     $('q').disabled = false;
     $('stat').textContent = '';
     await loadNodes();
@@ -141,6 +183,7 @@ async function doBioUnlock() {
   try {
     await api('/api/vault/biometric-unlock', { method: 'POST', body: '{}' });
     status.unlocked = true;
+    sessionAuthed = true;
     $('q').disabled = false;
     $('stat').textContent = '';
     await loadNodes();
@@ -178,6 +221,26 @@ function filtered() {
   ).sort(byTimeDesc).slice(0, 80);
 }
 
+function copyNativeText(text) {
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphCopy) {
+      window.webkit.messageHandlers.keygraphCopy.postMessage(String(text || ''));
+      return true;
+    }
+  } catch (e) {}
+  try {
+    const ta = document.createElement('textarea');
+    ta.value = String(text || '');
+    ta.style.cssText = 'position:fixed;top:-999px;opacity:0;';
+    document.body.appendChild(ta);
+    ta.select();
+    const ok = document.execCommand('copy');
+    ta.remove();
+    if (ok) return true;
+  } catch (e) {}
+  return false;
+}
+
 function renderList() {
   const rows = filtered();
   $('stat').textContent = query() ? `${rows.length} 项` : `${rows.length} 条可用`;
@@ -187,56 +250,61 @@ function renderList() {
   }
   $('list').innerHTML = rows.map((n) => `
     <div class="row">
-      <div class="mono" style="background:${monoColor(n.title)};">${esc((n.title || '?').slice(0, 1).toUpperCase())}</div>
-      <div class="meta">
-        <div class="t">${esc(n.title)}</div>
-        <div class="s">${esc(n.identifierHint || n.domain || '')}</div>
+      <div class="row-main">
+        <div class="mono" style="background:${monoColor(n.title)};">${esc((n.title || '?').slice(0, 1).toUpperCase())}</div>
+        <div class="meta">
+          <div class="t">${esc(n.title)}</div>
+          <div class="s">${esc(n.identifierHint || n.domain || '')}</div>
+        </div>
+        ${n.hasSecret
+          ? `<div class="cp-btns">
+              <button class="cp cp-view" data-id="${n.id}">查看</button>
+              <button class="cp primary cp-all" data-id="${n.id}">一键复制</button>
+            </div>`
+          : '<span class="s" style="color:var(--muted);font-size:11px;">无密码</span>'}
       </div>
-      ${n.hasSecret
-        ? `<div class="cp-btns">
-            <button class="cp cp-user" data-id="${n.id}">复制账号</button>
-            <button class="cp cp-pw" data-id="${n.id}">复制密码</button>
-          </div>`
-        : '<span class="s" style="color:var(--muted);font-size:11px;">无密码</span>'}
+      <div class="sec-box" id="sec_${n.id}" data-shown="0"></div>
     </div>`).join('');
-  for (const b of document.querySelectorAll('.cp-pw')) {
-    b.onclick = () => copySecret(b.dataset.id, 'primary', b, '密码');
+  for (const b of document.querySelectorAll('.cp-view')) {
+    b.onclick = () => handleRowAction(b.dataset.id, 'view', b);
   }
-  for (const b of document.querySelectorAll('.cp-user')) {
-    b.onclick = () => copySecret(b.dataset.id, 'username', b, '账号');
+  for (const b of document.querySelectorAll('.cp-all')) {
+    b.onclick = () => handleRowAction(b.dataset.id, 'copy', b);
   }
 }
 
-async function copySecret(id, field, btn, label) {
+async function handleRowAction(id, mode, btn) {
+  if (mode === 'view') {
+    const box = $('sec_' + id);
+    if (box && box.getAttribute('data-shown') === '1') {
+      box.style.display = 'none';
+      box.textContent = '';
+      box.setAttribute('data-shown', '0');
+      btn.textContent = '查看';
+      return;
+    }
+  }
   btn.disabled = true;
   try {
-    if (field === 'primary' && prefs.copyRequireAuth) {
-      try {
-        await api('/api/vault/verify', { method: 'POST', body: '{}' });
-      } catch (e) {
-        const p = e.payload || {};
-        if (p.fallbackPassword) { await verifyByPassword(id, field, btn, label); return; }
-        throw e;
-      }
-    }
-    await revealAndCopy(id, field, btn, label);
+    await executeRevealAction(id, mode, btn);
   } catch (e) {
-    toast(e.message || '验证失败');
+    toast(e.message || '读取失败');
     btn.disabled = false;
   }
 }
 
-function verifyByPassword(id, field, btn, label) {
+function verifyByPassword(id, mode, btn) {
   return new Promise((resolve) => {
-    pwdVerify = { id, field, btn, label, resolve };
     const box = $('list');
+    const old = $('verifyBar');
+    if (old) old.remove();
     const bar = document.createElement('div');
     bar.className = 'auth'; bar.id = 'verifyBar';
     bar.innerHTML = `
-      <div style="font-weight:600;">输入总密码以复制</div>
+      <div style="font-weight:600;">输入总密码以${mode === 'view' ? '查看' : '复制'}</div>
       <input type="password" id="vmp" placeholder="总密码" />
       <div style="display:flex;gap:8px;">
-        <button class="btn" id="vok" style="flex:1;">验证并复制</button>
+        <button class="btn" id="vok" style="flex:1;">验证</button>
         <button class="btn ghost" id="vcancel" style="flex:1;">取消</button>
       </div>
       <div class="err" id="verr"></div>`;
@@ -248,7 +316,7 @@ function verifyByPassword(id, field, btn, label) {
       try {
         await api('/api/vault/verify', { method: 'POST', body: JSON.stringify({ masterPassword: $('vmp').value }) });
         bar.remove();
-        await revealAndCopy(id, field, btn, label);
+        await executeRevealAction(id, mode, btn);
         resolve();
       } catch (e) { $('verr').textContent = e.message; }
     };
@@ -257,13 +325,38 @@ function verifyByPassword(id, field, btn, label) {
   });
 }
 
-async function revealAndCopy(id, field, btn, label) {
-  const r = await api('/api/reveal/' + encodeURIComponent(id), {
-    method: 'POST', body: JSON.stringify({ copyField: field }),
-  });
-  toast(r.copied ? `${label}已复制到剪贴板` : `已获取${label}（剪贴板写入失败）`);
-  btn.textContent = r.copied ? '已复制 ✓' : '已获取';
-  setTimeout(() => { btn.textContent = `复制${label}`; btn.disabled = false; }, 1200);
+async function executeRevealAction(id, mode, btn) {
+  const r = await api('/api/reveal/' + encodeURIComponent(id), { method: 'POST', body: '{}' });
+  const sec = r.secret || {};
+  const user = sec.username || '';
+  const pw = sec.password || sec.apiKey || '';
+  if (mode === 'view') {
+    const box = $('sec_' + id);
+    if (box) {
+      const lines = [];
+      if (user) lines.push('账号：' + user);
+      if (pw) lines.push('密码：' + pw);
+      box.innerHTML = lines.length ? lines.map(esc).join('<br/>') : '(无明文内容)';
+      box.style.display = 'block';
+      box.setAttribute('data-shown', '1');
+    }
+    btn.textContent = '隐藏';
+    btn.disabled = false;
+    return;
+  }
+  const parts = [];
+  if (user) parts.push(`账号：${user}`);
+  if (pw) parts.push(`密码：${pw}`);
+  const textToCopy = parts.join('\n') || user || pw;
+  const ok = copyNativeText(textToCopy);
+  toast(ok ? '已一键复制账号与密码' : '复制失败');
+  btn.classList.add('copied');
+  btn.textContent = '已复制 ✓';
+  setTimeout(() => {
+    btn.classList.remove('copied');
+    btn.textContent = '一键复制';
+    btn.disabled = false;
+  }, 1300);
 }
 
 $('q').addEventListener('input', onInput);

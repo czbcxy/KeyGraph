@@ -15,7 +15,7 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/app"
 
 echo "==> 2. 编译原生 Swift WKWebView + Touch ID 应用壳 (arm64, 兼容 macOS 13.0+)..."
 swiftc -O -target arm64-apple-macosx13.0 "$ROOT_DIR/macos/KeyGraphApp.swift" \
-  -framework Cocoa -framework WebKit -framework LocalAuthentication \
+  -framework Cocoa -framework WebKit -framework LocalAuthentication -framework Speech -framework AVFoundation \
   -o "$APP_BUNDLE/Contents/MacOS/KeyGraph"
 
 swiftc -O -target arm64-apple-macosx13.0 "$ROOT_DIR/macos/biometric-cli.swift" \
@@ -41,6 +41,8 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <key>CFBundlePackageType</key><string>APPL</string>
   <key>LSMinimumSystemVersion</key><string>13.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key><string>用于语音输入录入账号备忘信息</string>
+  <key>NSSpeechRecognitionUsageDescription</key><string>用于将您的语音实时识别为文字以保存账号</string>
   <key>NSAppTransportSecurity</key>
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>
