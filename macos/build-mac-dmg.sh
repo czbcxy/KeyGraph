@@ -66,7 +66,10 @@ pack_dmg() {
   mkdir -p "$STAGE_DIR"
   cp -R "$APP_BUNDLE" "$STAGE_DIR/"
   ln -s /Applications "$STAGE_DIR/Applications"
+  local stage_mb
+  stage_mb=$(du -sm "$STAGE_DIR" | awk '{print $1 + 60}')
   hdiutil create -volname "$vol_name" \
+    -size "${stage_mb}m" \
     -srcfolder "$STAGE_DIR" \
     -ov -format UDZO "$target_dmg" >/dev/null
   rm -rf "$STAGE_DIR"

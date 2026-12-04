@@ -14,6 +14,7 @@
 
     <application
         android:allowBackup="false"
+        android:largeHeap="true"
         android:icon="@mipmap/ic_launcher"
         android:label="灵钥 KeyGraph"
         android:theme="@style/AppTheme"

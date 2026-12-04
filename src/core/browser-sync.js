@@ -8,6 +8,57 @@ const os = require('os');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { decryptAESGCM } = require('./crypto');
+
+function isJunkSyncEntry(dom, entry) {
+  const host = String(dom || '').trim().toLowerCase();
+  const rawUrl = String((entry && (entry.url || entry.domain)) || '').trim().toLowerCase();
+  const user = String((entry && entry.username) || '').trim();
+  const pass = String((entry && entry.password) || '').trim();
+  if (!pass && !user) return true;
+  if (!host && !rawUrl) return true;
+  if (/^(localhost|127\.0\.0\.1|0\.0\.0\.0|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)$/i.test(host)) return true;
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host)) return true;
+  if (/\.local$/i.test(host)) return true;
+  if (/^(dev|test|sit|uat|staging|sandbox|qa)\./i.test(host)) return true;
+  if (/:(\d{4,5})\b/.test(rawUrl)) return true;
+  if (/^\d{4,6}$/.test(user) && pass.length < 6) return true;
+  return false;
+}
+
+function matchMaskedHint(userLow, hintLow) {
+  if (!hintLow) return true;
+  if (!userLow) return false;
+  if (userLow === hintLow) return true;
+  if (userLow.includes('@') && hintLow.includes('@')) {
+    return userLow.split('@')[1] === hintLow.split('@')[1] && userLow.slice(0, 2) === hintLow.slice(0, 2);
+  }
+  if (hintLow.includes('***')) {
+    const [pre, suf] = hintLow.split('***');
+    return (!pre || userLow.startsWith(pre)) && (!suf || userLow.endsWith(suf));
+  }
+  if (hintLow.includes('****') && userLow.length >= 7) {
+    const [pre, suf] = hintLow.split('****');
+    return (!pre || userLow.startsWith(pre)) && (!suf || userLow.endsWith(suf));
+  }
+  return false;
+}
+
+function buildDeletedIndex(vault) {
+  const deletedList = [];
+  if (!vault || !vault.raw || !Array.isArray(vault.raw.nodes) || !vault.keys || !vault.keys.graphKey) return deletedList;
+  for (const rec of vault.raw.nodes) {
+    if (!rec || !rec.deleted || !rec.graphMetaEnc) continue;
+    try {
+      const meta = decryptAESGCM(vault.keys.graphKey, rec.graphMetaEnc);
+      if (!meta || meta.kind !== 'account') continue;
+      const dom = normalizeDomain(meta.domain || meta.title || '');
+      const hint = String(meta.identifierHint || '').trim().toLowerCase();
+      if (dom) deletedList.push({ dom, hint });
+    } catch (e) {}
+  }
+  return deletedList;
+}
 
 function normalizeDomain(rawUrl) {
   const s = String(rawUrl || '').trim();
@@ -186,7 +237,8 @@ function syncAndDedupePasswords(vault, incomingEntries) {
     return { scanned: 0, created: 0, merged: 0, conflictsResolved: 0, autoLinked: 0, blockedSkipped: 0, conflictDetails: [] };
   }
 
-  // 1. 先按黑名单过滤不需要的地址，再按 (domain + username) 聚类
+  // 1. 先按黑名单、内网/测试垃圾规则与已删除墓碑过滤不需要的地址，再按 (domain + username) 聚类
+  const deletedList = buildDeletedIndex(vault);
   let blockedSkipped = 0;
   const groups = new Map();
   for (const e of entries) {
@@ -195,7 +247,15 @@ function syncAndDedupePasswords(vault, incomingEntries) {
       blockedSkipped++;
       continue;
     }
+    if (isJunkSyncEntry(dom, e)) {
+      blockedSkipped++;
+      continue;
+    }
     const user = String(e.username || '').trim().toLowerCase();
+    if (dom && deletedList.some((d) => d.dom === dom && matchMaskedHint(user, d.hint))) {
+      blockedSkipped++;
+      continue;
+    }
     const key = `${dom || String(e.title || '').toLowerCase()}::${user}`;
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(Object.assign({}, e, { domain: dom }));

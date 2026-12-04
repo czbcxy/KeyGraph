@@ -267,7 +267,8 @@ function createKeyGraphServer(opts = {}) {
           return sendJson(res, 400, { error: '主密码至少需要 4 位字符' });
         }
         const mp = String(body.masterPassword);
-        const { secretKey } = vault.initVault(mp);
+        const customSk = body.secretKey !== undefined ? String(body.secretKey) : undefined;
+        const { secretKey } = vault.initVault(mp, customSk);
         if (body.seedDemo !== false) seedDemoGraph(vault);
         // 首次创建时不直接写钥匙串，等用户主动验证指纹后再加入
         pendingEnrollCreds = { masterPassword: mp, secretKey };
@@ -620,6 +621,15 @@ function createKeyGraphServer(opts = {}) {
       if (req.method === 'POST' && pathname === '/api/nearby/merge') {
         const body = await readBody(req);
         const out = await mergeNearbyPeer(vault, body);
+        return sendJson(res, 200, out);
+      }
+      if (req.method === 'GET' && pathname === '/api/nearby/pending-pair') {
+        const list = macResponder ? macResponder.getPendingPairs() : [];
+        return sendJson(res, 200, { ok: true, pending: list });
+      }
+      if (req.method === 'POST' && pathname === '/api/nearby/pair-decision') {
+        const body = await readBody(req);
+        const out = macResponder ? macResponder.decidePendingPair(body.reqId, !!body.approve) : { ok: false, error: 'NOT_READY' };
         return sendJson(res, 200, out);
       }
       if (req.method === 'POST' && pathname === '/api/nearby/remove') {

@@ -64,14 +64,19 @@ public class CryptoCompat {
     }
 
     public static byte[][] createEnvelope(String masterPassword, String secretKey, JSONObject envelopeOut) throws Exception {
-        byte[] salt = new byte[16];
-        RNG.nextBytes(salt);
-        String saltHex = bytesToHex(salt);
-        byte[] kek = deriveKEK(masterPassword, secretKey, saltHex);
         byte[] graphKey = new byte[32];
         byte[] secretPayloadKey = new byte[32];
         RNG.nextBytes(graphKey);
         RNG.nextBytes(secretPayloadKey);
+        wrapKeys(masterPassword, secretKey, graphKey, secretPayloadKey, envelopeOut);
+        return new byte[][]{graphKey, secretPayloadKey};
+    }
+
+    public static void wrapKeys(String masterPassword, String secretKey, byte[] graphKey, byte[] secretPayloadKey, JSONObject envelopeOut) throws Exception {
+        byte[] salt = new byte[16];
+        RNG.nextBytes(salt);
+        String saltHex = bytesToHex(salt);
+        byte[] kek = deriveKEK(masterPassword, secretKey, saltHex);
 
         JSONObject gWrap = new JSONObject();
         gWrap.put("k", Base64.encodeToString(graphKey, Base64.NO_WRAP));
@@ -83,7 +88,6 @@ public class CryptoCompat {
         envelopeOut.put("salt", saltHex);
         envelopeOut.put("wrappedGraphKey", encryptAESGCM(kek, gWrap));
         envelopeOut.put("wrappedSecretKey", encryptAESGCM(kek, sWrap));
-        return new byte[][]{graphKey, secretPayloadKey};
     }
 
     public static byte[][] unlockEnvelope(JSONObject envelope, String masterPassword, String secretKey) throws Exception {

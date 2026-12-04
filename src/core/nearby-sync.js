@@ -3,6 +3,8 @@
 // - macOS 使用原生 Bonjour (dns-sd) 自动发现附近广播 _keygraph._tcp.local 的 Android / iOS 设备
 // - 拉取手机密文快照 -> 本地比对生成合并预览 -> 确认后双向 LWW CRDT 合并并回推手机
 const os = require('os');
+const fs = require('fs');
+const path = require('path');
 const http = require('http');
 const crypto = require('crypto');
 const { spawn } = require('child_process');
@@ -26,13 +28,16 @@ function isPrivateLanHost(host) {
 function getLanAddresses() {
   const ifaces = os.networkInterfaces();
   const addrs = [];
+  const skipRe = /^(lo|utun|tun|tap|ppp|bridge|docker|veth|vmnet|vnic|awdl|llw|ap\d)/i;
   for (const name of Object.keys(ifaces)) {
+    if (skipRe.test(name)) continue;
     for (const info of ifaces[name] || []) {
-      if (info.family === 'IPv4' && !info.internal) {
+      if (info.family === 'IPv4' && !info.internal && isPrivateLanHost(info.address)) {
         addrs.push({ iface: name, address: info.address });
       }
     }
   }
+  addrs.sort((a, b) => (/^en0$/i.test(b.iface) ? 1 : 0) - (/^en0$/i.test(a.iface) ? 1 : 0));
   return addrs;
 }
 
@@ -114,12 +119,70 @@ function scanBonjourPeers(timeoutMs = 1100) {
       try { proc.kill(); } catch (e) {}
       const resolved = [];
       for (const n of names) {
-        const item = await resolveDnsSdInstance(n, 700);
-        if (item && isPrivateLanHost(item.host)) resolved.push(item);
+        const item = await resolveDnsSdInstance(n, 850);
+        if (item && !String(item.host).includes(':') && isPrivateLanHost(item.host)) resolved.push(item);
       }
       resolve(resolved);
     }, timeoutMs);
   });
+}
+
+function probeMobileStatus(host, port = 4179, timeoutMs = 280) {
+  return new Promise((resolve) => {
+    const req = http.get({ host, port, path: '/api/status', timeout: timeoutMs }, (res) => {
+      if (res.statusCode !== 200) { res.resume(); return resolve(null); }
+      let raw = '';
+      res.on('data', (c) => { raw += c; });
+      res.on('end', () => {
+        try {
+          const j = JSON.parse(raw || '{}');
+          if (j && j.deviceId) {
+            return resolve({
+              deviceId: String(j.deviceId),
+              name: String(j.deviceName || j.name || `KeyGraph 手机 (${host})`),
+              platform: String(j.platform || 'mobile'),
+              host,
+              port,
+              via: 'subnet',
+            });
+          }
+        } catch (e) {}
+        resolve(null);
+      });
+    });
+    req.on('error', () => resolve(null));
+    req.on('timeout', () => { try { req.destroy(); } catch (e) {} resolve(null); });
+  });
+}
+
+async function scanLanMobilePeers() {
+  const lanAddrs = getLanAddresses();
+  if (!lanAddrs.length) return [];
+  const targets = [];
+  const seenPrefix = new Set();
+  for (const a of lanAddrs.slice(0, 2)) {
+    const parts = a.address.split('.');
+    if (parts.length !== 4) continue;
+    const prefix = `${parts[0]}.${parts[1]}.${parts[2]}.`;
+    if (seenPrefix.has(prefix)) continue;
+    seenPrefix.add(prefix);
+    for (let i = 1; i <= 254; i++) {
+      const ip = prefix + i;
+      if (ip !== a.address) targets.push(ip);
+    }
+  }
+  const found = [];
+  const CONCURRENCY = 40;
+  let idx = 0;
+  const workers = Array.from({ length: Math.min(CONCURRENCY, targets.length) }, async () => {
+    while (idx < targets.length) {
+      const ip = targets[idx++];
+      const hit = await probeMobileStatus(ip, 4179, 260);
+      if (hit) found.push(hit);
+    }
+  });
+  await Promise.all(workers);
+  return found;
 }
 
 function removeTrustedPeer(vault, deviceId) {
@@ -161,7 +224,11 @@ function probeTcp(host, port, timeoutMs = 1200) {
 }
 
 async function discoverNearbyPeers(vault, extraPeers = []) {
-  const bonjourList = (await scanBonjourPeers(1000)).filter((p) => !isSelfPeer(p));
+  const [bonjourRaw, subnetRaw] = await Promise.all([
+    scanBonjourPeers(1500),
+    scanLanMobilePeers(),
+  ]);
+  const bonjourList = [...subnetRaw, ...bonjourRaw].filter((p) => !isSelfPeer(p));
   const trusted = vault && vault.isUnlocked() ? getTrustedPeers(vault).filter((p) => !isSelfPeer(p)) : [];
   const trustedMap = new Map(trusted.map((p) => [p.deviceId, p]));
   const onlineSet = new Set([...extraPeers, ...bonjourList].map((p) => p.deviceId));
@@ -204,13 +271,40 @@ async function pairNearbyPeer(vault, { deviceId, name, platform, host, port, pai
   if (!vault || !vault.isUnlocked()) throw new Error('VAULT_LOCKED');
   assertLanPeer({ host, port });
   const { vaultId } = deriveSyncIdentity(vault.keys.graphKey);
-  const res = await postJson(`http://${host}:${port}/api/nearby/pair-ack`, {
-    pairCode: String(pairCode || '').trim(),
-    vaultId,
-    macName: os.hostname(),
-  });
+  const code = String(pairCode || '').trim();
+  let res;
+  if (code) {
+    res = await postJson(`http://${host}:${port}/api/nearby/pair-ack`, {
+      pairCode: code,
+      vaultId,
+      macName: os.hostname(),
+    });
+  } else {
+    const reqId = 'req_' + crypto.randomBytes(8).toString('hex');
+    const rq = await postJson(`http://${host}:${port}/api/nearby/pair-request`, {
+      reqId,
+      deviceId: 'mac_' + os.hostname(),
+      name: os.hostname(),
+      platform: 'macOS',
+      port: 4178,
+    });
+    if (!rq || !rq.ok) throw new Error((rq && rq.error) || '发起配对请求失败');
+    const deadline = Date.now() + 35000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 700));
+      const st = await postJson(`http://${host}:${port}/api/nearby/pair-status`, { reqId }).catch(() => null);
+      if (st && st.status === 'approved' && st.peerToken) {
+        res = { ok: true, peerToken: st.peerToken, deviceId: st.deviceId, name: st.name, platform: st.platform };
+        break;
+      }
+      if (st && st.status === 'rejected') {
+        throw new Error('对方已拒绝配对请求');
+      }
+    }
+    if (!res) throw new Error('等待对方确认配对超时，请重试');
+  }
   if (!res || !res.ok || !res.peerToken) {
-    throw new Error((res && res.error) || '配对码校验未通过');
+    throw new Error((res && res.error) || '配对校验未通过');
   }
   saveTrustedPeer(vault, {
     deviceId: res.deviceId || deviceId || `peer_${host}_${port}`,
@@ -341,7 +435,53 @@ async function mergeNearbyPeer(vault, peer) {
 // ==================== Mac 端被动近场响应器（让手机端也能主动发现并双向同步 Mac） ====================
 function startMacNearbyResponder(vault, lanPort = 4178) {
   const pairCode = String(Math.floor(100000 + crypto.randomInt(0, 900000)));
-  const macTokens = new Set();
+  const tokenFile = vault && vault.vaultPath ? path.join(path.dirname(vault.vaultPath), 'keygraph-nearby-tokens.json') : '';
+  const loadSavedTokens = () => {
+    try {
+      if (tokenFile && fs.existsSync(tokenFile)) {
+        const arr = JSON.parse(fs.readFileSync(tokenFile, 'utf8'));
+        if (Array.isArray(arr)) return new Set(arr.map(String));
+      }
+    } catch (e) {}
+    return new Set();
+  };
+  const macTokens = loadSavedTokens();
+  const pendingPairs = new Map();
+  const persistTokens = () => {
+    try {
+      if (tokenFile) fs.writeFileSync(tokenFile, JSON.stringify(Array.from(macTokens)), 'utf8');
+    } catch (e) {}
+  };
+  const getPendingPairs = () => {
+    const now = Date.now();
+    const out = [];
+    for (const [id, r] of pendingPairs.entries()) {
+      if (now - r.createdAt > 120000) { pendingPairs.delete(id); continue; }
+      if (r.status === 'pending') out.push({ reqId: r.reqId, deviceId: r.deviceId, name: r.name, platform: r.platform, host: r.host });
+    }
+    return out;
+  };
+  const decidePendingPair = (reqId, approve) => {
+    const r = pendingPairs.get(String(reqId || ''));
+    if (!r) return { ok: false, error: '配对请求已过期' };
+    if (!approve) { r.status = 'rejected'; return { ok: true, status: 'rejected' }; }
+    const tok = 'mactok_' + crypto.randomBytes(12).toString('hex');
+    macTokens.add(tok);
+    persistTokens();
+    if (r.deviceId) {
+      saveTrustedPeer(vault, {
+        deviceId: r.deviceId,
+        name: r.name || 'Mobile',
+        platform: r.platform || 'Mobile',
+        host: r.host,
+        port: Number(r.port) || 4179,
+        peerToken: r.phoneToken || '',
+      });
+    }
+    r.peerToken = tok;
+    r.status = 'approved';
+    return { ok: true, status: 'approved', peerToken: tok };
+  };
   const srv = http.createServer((req, res) => {
     const remoteIp = String(req.socket.remoteAddress || '').replace(/^::ffff:/, '');
     if (!isPrivateLanHost(remoteIp)) {
@@ -360,12 +500,44 @@ function startMacNearbyResponder(vault, lanPort = 4178) {
         if (req.url === '/api/nearby/ping') {
           return send(200, { ok: true, name: os.hostname(), platform: 'macOS' });
         }
+        if (req.url === '/api/nearby/pair-request') {
+          const reqId = String(body.reqId || ('req_' + crypto.randomBytes(6).toString('hex')));
+          pendingPairs.set(reqId, {
+            reqId,
+            deviceId: String(body.deviceId || ''),
+            name: String(body.name || '手机设备'),
+            platform: String(body.platform || 'Mobile'),
+            host: remoteIp,
+            port: Number(body.port) || 4179,
+            phoneToken: String(body.phoneToken || ''),
+            status: 'pending',
+            peerToken: '',
+            createdAt: Date.now(),
+          });
+          return send(200, { ok: true, pending: true, reqId });
+        }
+        if (req.url === '/api/nearby/pair-status') {
+          const r = pendingPairs.get(String(body.reqId || ''));
+          if (!r) return send(200, { status: 'expired' });
+          return send(200, { status: r.status, peerToken: r.peerToken || '', deviceId: 'mac_' + os.hostname(), name: os.hostname(), platform: 'macOS' });
+        }
         if (req.url === '/api/nearby/pair-ack') {
           if (String(body.pairCode || '').trim() !== pairCode) {
             return send(403, { ok: false, error: '配对码不匹配' });
           }
           const tok = 'mactok_' + crypto.randomBytes(12).toString('hex');
           macTokens.add(tok);
+          persistTokens();
+          if (body.deviceId) {
+            saveTrustedPeer(vault, {
+              deviceId: String(body.deviceId),
+              name: String(body.name || 'Mobile'),
+              platform: String(body.platform || 'Mobile'),
+              host: remoteIp,
+              port: Number(body.port) || 4179,
+              peerToken: String(body.phoneToken || ''),
+            });
+          }
           return send(200, { ok: true, deviceId: 'mac_' + os.hostname(), name: os.hostname(), platform: 'macOS', peerToken: tok });
         }
         if (!vault || !vault.exists()) {
@@ -381,7 +553,13 @@ function startMacNearbyResponder(vault, lanPort = 4178) {
             deviceId: 'mac_' + os.hostname(),
             name: os.hostname(),
             platform: 'macOS',
+            recoveryKey: vault.isUnlocked() ? (vault.recoveryKey || '') : '',
+            vaultKeys: (vault.isUnlocked() && vault.keys) ? {
+              gk: vault.keys.graphKey.toString('base64'),
+              sk: vault.keys.secretKey.toString('base64'),
+            } : null,
             envelope: disk.envelope,
+            aiConfigEnc: disk.aiConfigEnc || null,
             nodes: disk.nodes || [],
             edges: disk.edges || [],
           });
@@ -420,6 +598,8 @@ function startMacNearbyResponder(vault, lanPort = 4178) {
   return {
     pairCode,
     lanPort,
+    getPendingPairs,
+    decidePendingPair,
     close: () => {
       try { if (bonjourProc) bonjourProc.kill(); } catch (e) {}
       try { srv.close(); } catch (e) {}

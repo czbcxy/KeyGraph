@@ -1345,22 +1345,27 @@
     <h2>近场端到端同步（零公网直连）</h2>
     <p class="muted" style="margin-bottom:12px;">只要手机（Android / iOS）靠近电脑（同一 Wi‑Fi 或连手机热点），点击下方即可自动发现、拉取手机数据预览，再确认双向合并。全程不走公网。</p>
     <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-      <button class="btn primary" id="btnNearbyScan" onclick="discoverNearby()">自动发现附近手机</button>
+      <button class="btn primary" id="btnNearbyScan" onclick="discoverNearby()">检测附近设备</button>
       <span class="muted" id="nearbyLanTip"></span>
     </div>
     <div id="nearbyPeersBox" style="margin-bottom:12px;"><div class="lease-item muted">正在扫描附近的 Android / iOS 设备…</div></div>
-    <div style="display:flex;gap:8px;align-items:center;margin-bottom:12px;padding:10px 12px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:10px;">
-      <input id="manualPhoneIp" type="text" placeholder="手机内网 IP（如 10.89.xx.xx）" style="flex:1;padding:6px 10px;font-size:12.5px;border:1px solid var(--border);border-radius:7px;background:#fff;" />
-      <input id="manualPhonePort" type="text" value="4179" style="width:58px;padding:6px 6px;font-size:12.5px;border:1px solid var(--border);border-radius:7px;background:#fff;text-align:center;" />
-      <input id="manualPhoneCode" type="text" maxlength="6" placeholder="6位配对码" style="width:88px;padding:6px 8px;font-size:12.5px;border:1px solid var(--border);border-radius:7px;background:#fff;text-align:center;" />
-      <button class="btn sm" onclick="connectManualPhoneIp()">直连配对</button>
-    </div>
     <div id="nearbyPreviewBox" style="display:none;background:var(--surface-subtle);border:1px solid var(--border);border-radius:12px;padding:13px;margin-bottom:12px;"></div>
     <div id="nearbyMsg" class="muted" style="color:var(--mint);margin-bottom:8px;"></div>
   </div>
 </div>
 
 <!-- 屏蔽网址黑名单弹窗 -->
+<div class="modal-mask" id="pairConfirmModal" style="z-index:260;">
+  <div class="modal-card" style="width:420px;text-align:center;">
+    <h2 style="margin-bottom:8px;">近场设备配对请求</h2>
+    <p id="pairConfirmDesc" class="muted" style="margin-bottom:18px;font-size:13.5px;"></p>
+    <div style="display:flex;gap:10px;justify-content:center;">
+      <button class="btn" style="flex:1;" onclick="decideIncomingPair(false)">拒绝</button>
+      <button class="btn primary" style="flex:1;justify-content:center;" onclick="decideIncomingPair(true)">同意配对</button>
+    </div>
+  </div>
+</div>
+
 <div class="modal-mask" id="blacklistModal">
   <div class="modal-card" style="width:560px;">
     <h2>屏蔽网址黑名单</h2>
@@ -2147,7 +2152,40 @@ function renderSidebarBioButton() {
   pill.className = 'tag ' + (on ? 'ok' : '');
 }
 
+let activeIncomingPairReqId = '';
+let pairPollTimer = null;
+function startPairRequestPoll() {
+  if (pairPollTimer) return;
+  pairPollTimer = setInterval(async () => {
+    try {
+      if (!appStatus || !appStatus.unlocked) return;
+      const r = await api('/api/nearby/pending-pair');
+      const list = r.pending || [];
+      if (list.length > 0 && document.getElementById('pairConfirmModal').style.display !== 'flex') {
+        const req = list[0];
+        activeIncomingPairReqId = req.reqId;
+        document.getElementById('pairConfirmDesc').textContent = `「${req.name}」(${req.platform || 'Mobile'} · ${req.host || ''}) 请求与本机配对连接，确认后即可双向同步。`;
+        document.getElementById('pairConfirmModal').style.display = 'flex';
+      }
+    } catch {}
+  }, 2000);
+}
+async function decideIncomingPair(approve) {
+  const reqId = activeIncomingPairReqId;
+  activeIncomingPairReqId = '';
+  document.getElementById('pairConfirmModal').style.display = 'none';
+  if (!reqId) return;
+  try {
+    await api('/api/nearby/pair-decision', { method: 'POST', body: JSON.stringify({ reqId, approve }) });
+    showToast(approve ? '已同意配对连接' : '已拒绝配对请求');
+    if (approve && document.getElementById('nearbyModal').style.display === 'flex') {
+      await discoverNearby();
+    }
+  } catch (e) { showToast(e.message); }
+}
+
 async function boot() {
+  startPairRequestPoll();
   appStatus = await api('/api/status');
   renderSidebarBioButton();
   const savedSk = localStorage.getItem('kg_last_sk_hint');
@@ -2158,7 +2196,7 @@ async function boot() {
     document.getElementById('authOverlay').style.display = 'none';
     await refreshAll();
   } else if (appStatus.exists) {
-    document.getElementById('secretKeyField').style.display = 'block';
+    document.getElementById('secretKeyField').style.display = 'none';
     document.getElementById('demoSeedField').style.display = 'none';
     document.getElementById('btnAuthSubmit').textContent = '解锁密码本';
     if (appStatus.biometricAvailable) {
@@ -2180,7 +2218,7 @@ function toggleManualUnlock(showManual, customAlertMsg) {
     document.getElementById('authErr').textContent = customAlertMsg;
   }
   document.getElementById('authDesc').textContent = showManual
-    ? '请输入总密码与恢复密钥解锁：'
+    ? '请输入总密码解锁：'
     : '已开启指纹解锁，验证 Touch ID 即可进入：';
 }
 
@@ -2301,20 +2339,23 @@ async function toggleSidebarBiometric() {
 
 async function submitAuth() {
   const mp = document.getElementById('inpMaster').value;
-  const sk = document.getElementById('inpSecretKey').value.trim();
   document.getElementById('authErr').textContent = '';
   try {
     if (!appStatus.exists) {
-      const r = await api('/api/vault/init', { method: 'POST', body: JSON.stringify({ masterPassword: mp, seedDemo: document.getElementById('chkDemo').checked }) });
+      const r = await api('/api/vault/init', { method: 'POST', body: JSON.stringify({ masterPassword: mp, secretKey: '', seedDemo: document.getElementById('chkDemo').checked }) });
       appStatus.exists = true;
       appStatus.canEnrollBiometric = !!r.canEnrollBiometric;
-      document.getElementById('authForm').style.display = 'none';
-      document.getElementById('initRecoveryBox').style.display = 'block';
-      document.getElementById('newSecretKeyText').textContent = r.secretKey;
-      localStorage.setItem('kg_last_sk_hint', r.secretKey);
+      localStorage.removeItem('kg_last_sk_hint');
+      showPostLoginEnrollOrEnter(!!r.canEnrollBiometric);
     } else {
-      const r = await api('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ masterPassword: mp, secretKey: sk }) });
-      if (sk) localStorage.setItem('kg_last_sk_hint', sk);
+      let r;
+      try {
+        r = await api('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ masterPassword: mp, secretKey: '' }) });
+      } catch (firstErr) {
+        const legacySk = (localStorage.getItem('kg_last_sk_hint') || '').trim();
+        if (!legacySk) throw firstErr;
+        r = await api('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ masterPassword: mp, secretKey: legacySk }) });
+      }
       appStatus.biometricAvailable = !!r.biometricAvailable;
       appStatus.canEnrollBiometric = !!r.canEnrollBiometric;
       showPostLoginEnrollOrEnter(!!r.canEnrollBiometric);
@@ -3062,10 +3103,9 @@ async function removeNearbyDevice(idx) {
 async function pairNearbyDevice(idx) {
   const p = nearbyPeers[idx];
   if (!p) return;
-  const code = prompt(`请输入手机「${p.name}」上显示的 6 位近场配对码：`);
-  if (!code) return;
+  document.getElementById('nearbyMsg').textContent = `已向「${p.name}」发送配对请求，请在手机上点击确认…`;
   try {
-    await api('/api/nearby/pair', { method: 'POST', body: JSON.stringify({ ...p, pairCode: code }) });
+    await api('/api/nearby/pair', { method: 'POST', body: JSON.stringify({ ...p, pairCode: '' }) });
     document.getElementById('nearbyMsg').textContent = `已与「${p.name}」完成加密配对。`;
     await discoverNearby();
   } catch (e) {

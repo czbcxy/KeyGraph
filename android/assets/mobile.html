@@ -3,467 +3,598 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover" />
-  <title>KeyGraph</title>
+  <title>灵钥 KeyGraph</title>
   <style>
     :root {
-      --bg: #faf7f2;
-      --surface: #ffffff;
-      --hairline: #efe7da;
-      --text: #292524;
-      --sub: #78716c;
-      --orange: #ea580c;
-      --orange-soft: #fff7ed;
-      --amber: #f59e0b;
-      --amber-soft: #fef3c7;
-      --amber-ink: #b45309;
-      --red: #dc2626;
+      --text: #101828;
+      --text-2: #344054;
+      --sub: #667085;
+      --accent: #0077ed;
+      --accent-soft: rgba(0, 119, 237, 0.10);
+      --green: #10b981;
+      --green-soft: #ecfdf5;
+      --red: #e11d48;
+      --glass: rgba(255, 255, 255, 0.88);
+      --glass-strong: rgba(255, 255, 255, 0.94);
+      --border: rgba(255, 255, 255, 0.92);
+      --hairline: rgba(15, 23, 42, 0.08);
+      --shadow: 0 12px 32px rgba(180, 83, 9, 0.10), 0 2px 8px rgba(15, 23, 42, 0.05);
     }
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
     html, body {
       margin: 0; padding: 0; height: 100%;
-      background: var(--bg); color: var(--text);
+      color: var(--text);
       font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Helvetica Neue", sans-serif;
       -webkit-font-smoothing: antialiased;
+      background: linear-gradient(135deg, #ffedd5 0%, #fed7aa 26%, #fbcfe8 58%, #e9d5ff 84%, #fef3c7 100%);
     }
-    body { display: flex; flex-direction: column; overflow-x: hidden; }
+    body { display: flex; flex-direction: column; overflow-x: hidden; position: relative; }
     .hidden { display: none !important; }
 
-    /* Top Nav */
+    /* 暖霞流光毛玻璃背景 */
+    .aurora-bg {
+      position: fixed; inset: 0; pointer-events: none; z-index: 0; overflow: hidden;
+      background:
+        radial-gradient(64% 48% at 12% 10%, rgba(251, 146, 60, 0.45), transparent 65%),
+        radial-gradient(58% 46% at 90% 16%, rgba(192, 132, 252, 0.34), transparent 64%),
+        radial-gradient(60% 48% at 84% 88%, rgba(244, 63, 94, 0.30), transparent 66%),
+        radial-gradient(56% 44% at 14% 86%, rgba(245, 158, 11, 0.36), transparent 66%);
+    }
+    .orb {
+      position: absolute; border-radius: 50%;
+      background: linear-gradient(135deg, rgba(255, 255, 255, 0.50), rgba(255, 255, 255, 0.08));
+      border: 1px solid rgba(255, 255, 255, 0.62);
+      box-shadow: inset 0 2px 10px rgba(255, 255, 255, 0.7);
+      backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
+    }
+    .orb.o1 { width: 130px; height: 130px; right: -24px; top: 14%; }
+    .orb.o2 { width: 96px; height: 96px; left: -18px; bottom: 20%; }
+
+    /* 顶部导航 */
     .nav {
       position: sticky; top: 0; z-index: 20;
-      background: rgba(250, 247, 242, 0.92);
-      backdrop-filter: blur(18px);
-      border-bottom: 0.5px solid #e7dfd1;
-      padding: 12px 16px 10px;
+      padding: calc(10px + env(safe-area-inset-top)) 16px 10px;
       display: flex; align-items: center; justify-content: space-between;
+      backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
     }
-    .nav-title { font-size: 20px; font-weight: 700; letter-spacing: -0.3px; }
-    .nav-right { font-size: 12.5px; color: var(--amber-ink); font-weight: 500; }
+    .brand-left { display: flex; align-items: center; gap: 9px; }
+    .brand-mark {
+      width: 28px; height: 28px; border-radius: 9px;
+      background: linear-gradient(135deg, #0ea5e9, #0077ed);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 4px 12px rgba(0, 119, 237, 0.28);
+    }
+    .nav-title { font-size: 18px; font-weight: 700; letter-spacing: -0.3px; }
+    .nav-right-wrap { display: flex; align-items: center; gap: 8px; }
+    .status-pill {
+      display: inline-flex; align-items: center; gap: 5px;
+      padding: 4px 10px; border-radius: 999px; font-size: 11.5px; font-weight: 600;
+      background: rgba(16, 185, 129, 0.14); color: #047857;
+      border: 1px solid rgba(16, 185, 129, 0.28);
+      backdrop-filter: blur(10px);
+    }
+    .status-pill.idle {
+      background: rgba(255, 255, 255, 0.72); color: var(--sub); border-color: var(--border);
+    }
+    .status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--green); }
+    .status-pill.idle .status-dot { background: #94a3b8; }
+    .gear-btn {
+      width: 30px; height: 30px; border-radius: 999px; border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.72); color: var(--text-2);
+      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    }
 
-    /* Container */
+    /* 主容器 */
     .wrap {
-      flex: 1; width: 100%; max-width: 540px; margin: 0 auto;
-      padding: 12px 16px 92px;
+      position: relative; z-index: 1;
+      flex: 1; width: 100%; max-width: 500px; margin: 0 auto;
+      padding: 6px 16px calc(96px + env(safe-area-inset-bottom));
     }
 
-    /* Grouped Section */
-    .group {
-      background: var(--surface);
-      border-radius: 12px;
-      border: 0.5px solid var(--hairline);
-      overflow: hidden;
-      margin-bottom: 16px;
+    /* 毛玻璃卡片 */
+    .glass-card {
+      background: var(--glass);
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      border-radius: 20px; border: 1px solid var(--border);
+      box-shadow: var(--shadow);
+      padding: 16px; margin-bottom: 14px;
     }
-    .group-pad {
-      background: var(--surface);
-      border-radius: 12px;
-      border: 0.5px solid var(--hairline);
-      padding: 16px;
-      margin-bottom: 16px;
-    }
-    .sec-label {
-      font-size: 12px; font-weight: 500; color: var(--sub);
-      padding: 0 4px 6px;
+    .glass-list {
+      display: flex; flex-direction: column; gap: 10px;
     }
 
-    /* Clean Form Rows */
-    .form-row {
-      display: flex; align-items: center; gap: 10px;
-      padding: 11px 14px;
-      border-bottom: 0.5px solid var(--hairline);
+    /* 锁屏卡片 */
+    .lock-stage {
+      min-height: 70vh; display: flex; flex-direction: column; justify-content: center;
     }
-    .form-row:last-child { border-bottom: 0; }
-    .form-row label {
-      width: 50px; flex: 0 0 auto;
-      font-size: 15px; color: var(--text); font-weight: 500;
+    .lock-card {
+      background: var(--glass-strong);
+      backdrop-filter: blur(26px); -webkit-backdrop-filter: blur(26px);
+      border-radius: 26px; border: 1px solid #fff;
+      box-shadow: 0 24px 56px rgba(180, 83, 9, 0.14);
+      padding: 28px 22px 24px; text-align: center;
     }
-    .form-row input, .form-row textarea {
-      flex: 1; border: 0; outline: none; background: transparent;
-      font-size: 15px; color: var(--text); padding: 2px 0;
+    .lock-logo {
+      width: 60px; height: 60px; border-radius: 18px; margin: 0 auto 14px;
+      background: linear-gradient(135deg, #38bdf8, #0077ed);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 26px rgba(0, 119, 237, 0.30);
+    }
+    .bio-ring {
+      position: relative; width: 88px; height: 88px; border-radius: 50%; margin: 18px auto 18px;
+      background: radial-gradient(circle, rgba(0, 119, 237, 0.14), rgba(251, 146, 60, 0.14));
+      border: 2px solid rgba(0, 119, 237, 0.34);
+      box-shadow: 0 0 28px rgba(0, 119, 237, 0.18), inset 0 0 14px rgba(255, 255, 255, 0.65);
+      display: flex; align-items: center; justify-content: center; color: var(--accent);
+      cursor: pointer;
+    }
+    .bio-ring::after {
+      content: ""; position: absolute; inset: -9px; border-radius: 50%;
+      border: 1.5px dashed rgba(0, 119, 237, 0.28);
+    }
+
+    /* 输入框与按钮 */
+    .input-box {
+      width: 100%; border: 1px solid rgba(15, 23, 42, 0.10); outline: none;
+      background: rgba(255, 255, 255, 0.85);
+      border-radius: 13px; padding: 11px 13px; font-size: 15px; color: var(--text);
       font-family: inherit;
     }
-    .form-row input::placeholder, .form-row textarea::placeholder { color: #c4bbae; }
-
-    /* Standalone Input */
-    .input-box {
-      width: 100%; border: 0.5px solid var(--hairline); outline: none; background: #fcfaf6;
-      border-radius: 10px; padding: 11px 13px; font-size: 15px; color: var(--text);
+    .input-box:focus { border-color: var(--accent); background: #fff; box-shadow: 0 0 0 3px rgba(0, 119, 237, 0.12); }
+    .btn {
+      width: 100%; border: 0; border-radius: 999px; padding: 13px 16px;
+      font-size: 15.5px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      background: var(--accent); color: #fff;
+      box-shadow: 0 6px 18px rgba(0, 119, 237, 0.26);
+      transition: transform .12s ease, opacity .12s ease;
     }
-    .input-box:focus { border-color: var(--orange); background: #fff; }
-    .input-box::placeholder { color: #b5aba0; }
+    .btn:active { transform: scale(0.98); opacity: 0.92; }
+    .btn.light {
+      background: rgba(255, 255, 255, 0.85); color: var(--text);
+      border: 1px solid rgba(15, 23, 42, 0.10); box-shadow: none;
+    }
+    .btn.danger-txt {
+      background: rgba(255, 255, 255, 0.88); color: var(--red);
+      border: 1px solid rgba(225, 29, 72, 0.20); box-shadow: none;
+    }
+    .btn.sm { width: auto; padding: 6px 12px; font-size: 12.5px; }
 
-    /* Search Bar */
+    /* 搜索框 */
     .search-wrap {
-      display: flex; align-items: center; gap: 8px;
-      background: #f3ede3;
-      border-radius: 10px; padding: 8px 11px; margin-bottom: 10px;
+      background: var(--glass-strong);
+      backdrop-filter: blur(22px); -webkit-backdrop-filter: blur(22px);
+      border: 1px solid #fff; border-radius: 16px;
+      padding: 10px 14px; margin-bottom: 12px;
+      display: flex; align-items: center; gap: 9px;
+      box-shadow: 0 10px 28px rgba(180, 83, 9, 0.08);
     }
     .search-wrap input {
       flex: 1; border: 0; outline: none; background: transparent;
       font-size: 15px; color: var(--text);
     }
-    .search-wrap input::placeholder { color: #9a8f82; }
+    .search-wrap input::placeholder { color: #98a2b3; }
 
-    /* Category Strip */
-    .cat-strip {
-      display: flex; gap: 6px; overflow-x: auto; padding: 2px 0 12px; scrollbar-width: none;
+    /* 账号卡片（紧凑单行布局） */
+    .glass-list { display: flex; flex-direction: column; gap: 6px; }
+    .acc-card {
+      background: var(--glass);
+      backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+      border: 1px solid var(--border); border-radius: 14px;
+      padding: 8px 10px; box-shadow: 0 3px 12px rgba(15, 23, 42, 0.04);
+      display: flex; flex-direction: column; gap: 6px;
     }
-    .cat-strip::-webkit-scrollbar { display: none; }
-    .cat-chip {
-      flex: 0 0 auto; padding: 5px 11px; border-radius: 8px;
-      font-size: 13px; font-weight: 500; border: 0.5px solid var(--hairline);
-      background: var(--surface); color: var(--sub); cursor: pointer;
-    }
-    .cat-chip.active { background: var(--orange); color: #fff; border-color: var(--orange); }
-
-    /* Buttons */
-    .btn {
-      width: 100%; border: 0; border-radius: 11px; padding: 13px 16px;
-      font-size: 16px; font-weight: 600; cursor: pointer;
-      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-      background: var(--orange); color: #fff;
-    }
-    .btn:active { opacity: 0.85; }
-    .btn.light { background: var(--surface); color: var(--orange); border: 0.5px solid var(--hairline); }
-    .btn.muted-btn { background: #f3ede3; color: var(--text); }
-    .btn.danger-txt { background: var(--surface); color: var(--red); border: 0.5px solid var(--hairline); }
-    .btn.inline-chip {
-      width: auto; padding: 5px 10px; font-size: 13px; border-radius: 7px;
-      background: var(--orange-soft); color: var(--orange); font-weight: 600;
-      border: 0.5px solid #fed7aa;
-    }
-    .btn.sm { width: auto; padding: 6px 12px; font-size: 13px; border-radius: 8px; }
-
-    /* Vault Row */
-    .v-row {
-      display: flex; align-items: center; gap: 12px;
-      padding: 11px 14px; border-bottom: 0.5px solid var(--hairline);
-      cursor: pointer; background: var(--surface);
-    }
-    .v-row:last-child { border-bottom: 0; }
-    .v-row:active { background: var(--orange-soft); }
+    .acc-row { display: flex; align-items: center; gap: 9px; }
+    .acc-top { display: flex; align-items: center; gap: 9px; flex: 1; min-width: 0; }
     .v-icon {
-      width: 36px; height: 36px; border-radius: 9px; flex: 0 0 auto;
-      background: var(--amber-soft); color: var(--amber-ink);
-      display: flex; align-items: center; justify-content: center;
-      font-weight: 700; font-size: 15px;
+      width: 32px; height: 32px; border-radius: 9px; flex: 0 0 auto;
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      font-weight: 700; font-size: 14px;
     }
     .v-meta { flex: 1; min-width: 0; }
-    .v-title { font-size: 15.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .v-sub { font-size: 13px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
-    .icon-btn {
-      width: 34px; height: 34px; border-radius: 8px; border: 0;
-      background: transparent; color: var(--sub);
-      display: flex; align-items: center; justify-content: center; cursor: pointer;
+    .v-title { font-size: 14px; font-weight: 650; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.25; }
+    .v-sub { font-size: 11.5px; color: var(--sub); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 1px; }
+    .acc-actions { display: flex; align-items: center; gap: 5px; flex: 0 0 auto; }
+    .pill-btn {
+      border: 1px solid rgba(15, 23, 42, 0.10); background: rgba(241, 245, 249, 0.9);
+      color: var(--text-2); border-radius: 999px; padding: 5px 10px;
+      font-size: 12px; font-weight: 600; cursor: pointer; transition: .15s; white-space: nowrap;
     }
-    .icon-btn:active { background: var(--orange-soft); color: var(--orange); }
+    .pill-btn.primary {
+      background: var(--accent); border-color: var(--accent); color: #fff;
+      box-shadow: 0 3px 10px rgba(0, 119, 237, 0.24);
+    }
+    .pill-btn.copied {
+      background: var(--green) !important; border-color: var(--green) !important; color: #fff !important;
+    }
+    .inline-sec {
+      padding: 8px 11px; border-radius: 11px;
+      background: rgba(248, 250, 252, 0.92); border: 1px solid var(--hairline);
+      font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12.5px; line-height: 1.55;
+      word-break: break-all;
+    }
 
-    /* Settings Row */
-    .set-row {
-      display: flex; align-items: center; justify-content: space-between; gap: 12px;
-      padding: 12px 14px; border-bottom: 0.5px solid var(--hairline);
+    /* Plan A 能量球语音录入 */
+    .voice-stage {
+      display: flex; flex-direction: column; align-items: center; gap: 8px; margin: 10px 0 14px;
     }
-    .set-row:last-child { border-bottom: 0; }
-    .set-title { font-size: 15.5px; font-weight: 500; }
-    .set-desc { font-size: 12px; color: var(--sub); margin-top: 2px; }
+    .voice-wave-row {
+      display: flex; align-items: center; justify-content: center; gap: 14px;
+    }
+    .voice-bars {
+      display: flex; align-items: center; gap: 3px; height: 28px;
+    }
+    .voice-bars span {
+      width: 3px; border-radius: 99px; background: linear-gradient(180deg, #38bdf8, #0077ed);
+      opacity: 0.45; transition: .2s;
+    }
+    .voice-orb {
+      width: 66px; height: 66px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, 0.92);
+      background: linear-gradient(135deg, #38bdf8, #0077ed 62%, #8b5cf6);
+      color: #fff; display: flex; align-items: center; justify-content: center;
+      box-shadow: 0 10px 26px rgba(0, 119, 237, 0.34);
+      cursor: pointer; transition: transform .15s ease, box-shadow .15s ease;
+    }
+    .voice-orb:active { transform: scale(0.94); }
+    .voice-stage.recording .voice-orb {
+      background: linear-gradient(135deg, #f43f5e, #e11d48);
+      box-shadow: 0 0 0 8px rgba(225, 29, 72, 0.16), 0 10px 26px rgba(225, 29, 72, 0.36);
+    }
+    .voice-stage.recording .voice-bars span { opacity: 1; background: #e11d48; }
 
-    /* Switch */
-    .switch { position: relative; width: 48px; height: 28px; flex: 0 0 auto; }
-    .switch input { opacity: 0; width: 0; height: 0; }
-    .slider {
-      position: absolute; inset: 0; background: #e5ddd0; border-radius: 999px; transition: .2s; cursor: pointer;
+    /* 近场雷达同步动画 */
+    .radar-stage {
+      position: relative; height: 156px; display: flex; align-items: center; justify-content: center; gap: 46px;
+      margin-bottom: 10px;
     }
-    .slider:before {
-      content: ""; position: absolute; width: 24px; height: 24px; left: 2px; top: 2px;
-      background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,0.18);
+    @keyframes radarPulse {
+      0% { transform: scale(0.75); opacity: 0.7; }
+      100% { transform: scale(1.65); opacity: 0; }
     }
-    .switch input:checked + .slider { background: var(--orange); }
-    .switch input:checked + .slider:before { transform: translateX(20px); }
+    .radar-ring {
+      position: absolute; width: 118px; height: 118px; border-radius: 50%;
+      border: 1.5px solid rgba(255, 255, 255, 0.65);
+      animation: radarPulse 2.6s ease-out infinite;
+    }
+    .radar-ring.r2 { animation-delay: 1.3s; }
+    .dev-node {
+      position: relative; z-index: 2; width: 54px; height: 54px; border-radius: 16px;
+      background: rgba(255, 255, 255, 0.92); border: 1px solid #fff;
+      display: flex; align-items: center; justify-content: center; color: var(--text);
+      box-shadow: 0 10px 24px rgba(15, 23, 42, 0.10);
+    }
+    .beam-line {
+      position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      width: 90px; height: 4px; border-radius: 99px;
+      background: linear-gradient(90deg, #38bdf8, #10b981, #38bdf8);
+      box-shadow: 0 0 14px rgba(16, 185, 129, 0.65);
+      z-index: 1;
+    }
+    .code-boxes {
+      display: flex; justify-content: center; gap: 7px; margin: 12px 0 8px;
+    }
+    .code-box {
+      width: 38px; height: 46px; border-radius: 11px;
+      background: rgba(248, 250, 252, 0.95); border: 1px solid rgba(15, 23, 42, 0.10);
+      display: flex; align-items: center; justify-content: center;
+      font-size: 20px; font-weight: 700; color: var(--text); font-variant-numeric: tabular-nums;
+    }
 
-    /* Bottom Tab Bar */
+    /* 底部悬浮三段胶囊 Tab 栏 */
+    .tabbar-wrap {
+      position: fixed; bottom: calc(12px + env(safe-area-inset-bottom)); left: 16px; right: 16px; z-index: 30;
+      display: flex; justify-content: center; pointer-events: none;
+    }
     .tabbar {
-      position: fixed; bottom: 0; left: 0; right: 0; z-index: 30;
-      background: rgba(250, 247, 242, 0.95); backdrop-filter: blur(18px);
-      border-top: 0.5px solid #e7dfd1;
-      display: flex; padding: 6px 6px calc(8px + env(safe-area-inset-bottom));
+      pointer-events: auto;
+      width: 100%; max-width: 380px;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(24px); -webkit-backdrop-filter: blur(24px);
+      border: 1px solid rgba(255, 255, 255, 0.95);
+      border-radius: 999px; padding: 5px;
+      box-shadow: 0 12px 32px rgba(15, 23, 42, 0.12);
+      display: flex; gap: 4px;
     }
     .tab-btn {
-      flex: 1; border: 0; background: transparent; padding: 4px 0; cursor: pointer;
-      display: flex; flex-direction: column; align-items: center; gap: 3px;
-      color: var(--sub); font-size: 10.5px; font-weight: 500;
+      flex: 1; border: 0; background: transparent; padding: 7px 0; border-radius: 999px; cursor: pointer;
+      display: flex; flex-direction: column; align-items: center; gap: 2px;
+      color: var(--sub); font-size: 11px; font-weight: 600; transition: .18s;
     }
-    .tab-btn.active { color: var(--orange); }
-    .tab-btn svg { width: 22px; height: 22px; }
+    .tab-btn.active {
+      background: rgba(0, 119, 237, 0.10); color: var(--accent);
+    }
+    .tab-btn svg { width: 20px; height: 20px; }
 
-    /* Bottom Sheet */
+    /* 设置行 & 开关 */
+    .set-row {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      padding: 11px 0; border-bottom: 1px solid var(--hairline);
+    }
+    .set-row:last-child { border-bottom: 0; }
+    .switch { position: relative; width: 46px; height: 26px; flex: 0 0 auto; }
+    .switch input { opacity: 0; width: 0; height: 0; }
+    .slider { position: absolute; inset: 0; background: #cbd5e1; border-radius: 999px; transition: .2s; cursor: pointer; }
+    .slider:before {
+      content: ""; position: absolute; width: 22px; height: 22px; left: 2px; top: 2px;
+      background: #fff; border-radius: 50%; transition: .2s; box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    }
+    .switch input:checked + .slider { background: var(--accent); }
+    .switch input:checked + .slider:before { transform: translateX(20px); }
+
+    /* 底部抽屉 */
     .sheet-mask {
-      position: fixed; inset: 0; z-index: 50; background: rgba(41, 37, 36, 0.38);
+      position: fixed; inset: 0; z-index: 50; background: rgba(15, 23, 42, 0.36);
+      backdrop-filter: blur(4px);
       display: flex; align-items: flex-end; justify-content: center;
     }
     .sheet {
-      background: var(--bg); width: 100%; max-width: 540px; border-radius: 16px 16px 0 0;
+      background: rgba(255, 255, 255, 0.96); width: 100%; max-width: 500px;
+      border-radius: 24px 24px 0 0;
       padding: 10px 16px calc(22px + env(safe-area-inset-bottom));
-      max-height: 85vh; overflow-y: auto;
+      max-height: 84vh; overflow-y: auto;
     }
-    .sheet-bar { width: 36px; height: 4px; border-radius: 2px; background: #d6cec2; margin: 0 auto 12px; }
+    .sheet-bar { width: 38px; height: 4px; border-radius: 2px; background: #cbd5e1; margin: 0 auto 12px; }
 
-    /* Pair Code */
-    .code-digits {
-      font-size: 32px; font-weight: 700; letter-spacing: 8px; text-align: center;
-      color: var(--orange); padding: 14px 0; font-variant-numeric: tabular-nums;
-    }
-
-    /* Toast */
     .toast {
-      position: fixed; top: 58px; left: 50%; transform: translateX(-50%); z-index: 80;
-      background: rgba(41, 37, 36, 0.92); color: #fff; padding: 8px 16px; border-radius: 999px;
-      font-size: 13px; font-weight: 500;
+      position: fixed; top: calc(56px + env(safe-area-inset-top)); left: 50%; transform: translateX(-50%); z-index: 80;
+      background: rgba(16, 24, 40, 0.90); color: #fff; padding: 8px 16px; border-radius: 999px;
+      font-size: 13px; font-weight: 500; box-shadow: 0 8px 20px rgba(0,0,0,0.18);
     }
-    .err-txt { color: var(--red); font-size: 13px; margin-top: 8px; padding: 0 4px; }
-    .ok-txt { color: #b45309; font-size: 13px; margin-top: 8px; padding: 0 4px; }
-    .link-txt { font-size: 13.5px; color: var(--orange); font-weight: 500; cursor: pointer; }
+    .diff-grid {
+      display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 10px 0 12px;
+    }
+    .diff-stat {
+      background: rgba(248, 250, 252, 0.92); border: 1px solid var(--hairline);
+      border-radius: 13px; padding: 9px 6px; text-align: center;
+    }
+    .diff-num { font-size: 18px; font-weight: 750; color: var(--text); font-variant-numeric: tabular-nums; }
+    .diff-lbl { font-size: 11px; color: var(--sub); margin-top: 2px; }
+    .merge-anim {
+      margin-top: 10px; padding: 12px; border-radius: 14px;
+      background: rgba(239, 246, 255, 0.94); border: 1px solid rgba(0, 119, 237, 0.22);
+      text-align: left;
+    }
+    @keyframes spin360 { to { transform: rotate(360deg); } }
+    .spin-ico { display: inline-block; animation: spin360 1s linear infinite; }
+    .prog-track {
+      height: 6px; border-radius: 99px; background: rgba(0, 119, 237, 0.14);
+      overflow: hidden; margin-top: 8px;
+    }
+    .prog-fill {
+      height: 100%; width: 0%; border-radius: 99px;
+      background: linear-gradient(90deg, #38bdf8, #0077ed, #10b981);
+      transition: width .35s ease;
+    }
+    .err-txt { color: var(--red); font-size: 13px; margin-top: 8px; }
+    .ok-txt { color: #047857; font-size: 13px; margin-top: 8px; }
+    .link-txt { font-size: 13px; color: var(--accent); font-weight: 600; cursor: pointer; }
   </style>
 </head>
 <body>
+  <div class="aurora-bg">
+    <div class="orb o1"></div>
+    <div class="orb o2"></div>
+  </div>
+
   <header class="nav">
-    <div id="navTitle" class="nav-title">KeyGraph</div>
-    <div id="navRight" class="nav-right"></div>
+    <div class="brand-left">
+      <div class="brand-mark">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+      </div>
+      <div id="navTitle" class="nav-title">灵钥</div>
+    </div>
+    <div class="nav-right-wrap">
+      <div id="navMacPill" class="status-pill idle" onclick="switchTab('nearby')">
+        <span class="status-dot"></span>
+        <span id="navRight">待连接</span>
+      </div>
+      <button class="gear-btn" onclick="openSettingsSheet()" title="安全与设置">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+      </button>
+    </div>
   </header>
 
   <main class="wrap">
-    <!-- DEVICE AUTH GATE (PHONE PASSCODE / BIOMETRICS) -->
-    <section id="deviceGate" class="hidden" style="padding-top:36px;">
-      <div class="group-pad" style="text-align:center;padding:28px 18px;">
-        <div style="width:52px;height:52px;border-radius:14px;background:var(--orange-soft);color:var(--orange);display:flex;align-items:center;justify-content:center;margin:0 auto 14px;">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <!-- 手机系统门禁认证（指纹 / 面容 / 锁屏密码） -->
+    <section id="deviceGate" class="lock-stage hidden">
+      <div class="lock-card">
+        <div class="lock-logo">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
         </div>
-        <div style="font-size:18px;font-weight:700;margin-bottom:6px;">验证手机身份进入</div>
-        <div style="font-size:13.5px;color:var(--sub);margin-bottom:18px;">请验证手机指纹、面容或锁屏密码</div>
-        <button class="btn" onclick="requestDeviceGateAuth()">立即验证</button>
+        <div style="font-size:21px;font-weight:700;">灵钥 KeyGraph</div>
+        <div style="font-size:13px;color:var(--sub);margin-top:4px;">本地零知识密码本</div>
+        <div class="bio-ring" onclick="requestDeviceGateAuth()">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
+        </div>
+        <button class="btn" onclick="requestDeviceGateAuth()">指纹 / 面容解锁</button>
       </div>
     </section>
 
-    <!-- LOCK / INIT VIEW -->
-    <section id="lockView" class="hidden" style="padding-top:16px;">
-      <div id="initCard" class="hidden">
-        <div class="group-pad">
-          <div style="font-size:18px;font-weight:700;margin-bottom:6px;">创建密码本</div>
-          <div style="font-size:13.5px;color:var(--sub);margin-bottom:14px;">设置主密码以保护数据，也可直接从 Mac 同步。</div>
-          <input id="initPass" class="input-box" type="password" placeholder="主密码（至少 4 位）" style="margin-bottom:12px;" />
-          <button class="btn" onclick="mInit()">创建</button>
-          <div id="initSkBox" class="hidden" style="margin-top:14px;padding-top:12px;border-top:0.5px solid var(--hairline);">
-            <div style="font-size:12px;color:var(--sub);margin-bottom:4px;">恢复密钥（已保存在本机）</div>
-            <div id="initSkText" style="font-size:14px;font-weight:600;font-family:monospace;word-break:break-all;margin-bottom:10px;"></div>
-            <div style="display:flex;gap:8px;">
-              <button class="btn sm muted-btn" onclick="copyText(document.getElementById('initSkText').textContent)">复制</button>
-              <button class="btn sm" onclick="checkVaultState()">进入</button>
-            </div>
-          </div>
-          <div id="initMsg" class="err-txt"></div>
+    <!-- 金库初始化 / 解锁视图 -->
+    <section id="lockView" class="lock-stage hidden">
+      <div id="initCard" class="lock-card hidden">
+        <div class="lock-logo">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
         </div>
-        <button class="btn light" onclick="openPreUnlockNearby()">从 Mac 同步已有密码本</button>
+        <div style="font-size:20px;font-weight:700;margin-bottom:4px;">欢迎使用灵钥</div>
+        <div style="font-size:13px;color:var(--sub);margin-bottom:16px;">设置主密码，进入本地离线使用（之后可在同步页面与 Mac 同步）</div>
+        <input id="initPass" class="input-box" type="password" placeholder="设置主密码（至少 4 位）" onkeydown="if(event.key==='Enter')mInit()" style="margin-bottom:12px;" />
+        <button class="btn" onclick="mInit()">进入本地离线使用</button>
+        <div id="initMsg" class="err-txt"></div>
       </div>
 
-      <div id="unlockCard" class="hidden">
-        <div class="group-pad">
-          <div style="font-size:18px;font-weight:700;margin-bottom:14px;">输入主密码</div>
-          <input id="uPass" class="input-box" type="password" placeholder="主密码" onkeydown="if(event.key==='Enter')mUnlock()" style="margin-bottom:10px;" />
-          <div id="uSkWrap" class="hidden" style="margin-bottom:10px;">
-            <input id="uSk" class="input-box" type="text" placeholder="恢复密钥 (KG-...)" />
-          </div>
-          <button class="btn" onclick="mUnlock()">解锁</button>
-          <button id="bioUnlockBtn" class="btn muted-btn hidden" style="margin-top:10px;" onclick="triggerBioUnlock()">
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
-            指纹解锁
-          </button>
-          <div id="uMsg" class="err-txt"></div>
+      <div id="unlockCard" class="lock-card hidden">
+        <div class="lock-logo">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
         </div>
-        <div style="display:flex;justify-content:space-between;padding:0 6px;">
-          <span class="link-txt" onclick="toggleManualSk()">更换恢复密钥</span>
-          <span class="link-txt" onclick="openPreUnlockNearby()">从 Mac 同步</span>
+        <div style="font-size:20px;font-weight:700;">灵钥 KeyGraph</div>
+        <div style="font-size:13px;color:var(--sub);margin:4px 0 14px;">输入主密码登录本地密码本</div>
+        <div id="bioUnlockBtn" class="bio-ring hidden" onclick="triggerBioUnlock()">
+          <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 10a2 2 0 0 0-2 2c0 1.02-.1 2.51-.26 4"/><path d="M14 13.12c0 2.38 0 6.38-1 8.88"/><path d="M17.29 21.02c.12-.6.43-2.3.5-3.02"/><path d="M2 12a10 10 0 0 1 18-6"/><path d="M2 16h.01"/><path d="M21.8 16c.2-2 .131-5.354 0-6"/><path d="M5 19.5C5.5 18 6 15 6 12a6 6 0 0 1 .34-2"/><path d="M8.65 22c.21-.66.45-1.32.57-2"/><path d="M9 6.8a6 6 0 0 1 9 5.2v2"/></svg>
         </div>
-      </div>
-
-      <div id="preNearbyCard" class="hidden">
-        <div class="group-pad">
-          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-            <div style="font-size:17px;font-weight:700;">从 Mac 同步</div>
-            <span class="link-txt" onclick="closePreUnlockNearby()">返回</span>
-          </div>
-          <div style="font-size:13px;color:var(--sub);margin-bottom:12px;">请连接同一 Wi-Fi 或个人热点。</div>
-          <button class="btn" onclick="mDiscoverMacs('preMacList')">搜索附近 Mac</button>
-          <div id="preMacList" style="margin-top:12px;"></div>
-          <div style="margin-top:14px;padding-top:12px;border-top:0.5px solid var(--hairline);">
-            <div style="font-size:12.5px;color:var(--sub);margin-bottom:8px;">若公司/校园 Wi‑Fi 屏蔽自动发现，可直接输入 Mac 内网 IP：</div>
-            <div style="display:flex;gap:8px;margin-bottom:8px;">
-              <input id="preManualMacHost" class="input-box" type="text" placeholder="Mac 内网 IP，如 10.89.23.106" style="flex:1;" />
-              <input id="preManualMacPort" class="input-box" type="text" value="4178" style="width:74px;text-align:center;" />
-            </div>
-            <input id="preManualMacCode" class="input-box" type="text" inputmode="numeric" maxlength="6" placeholder="输入 Mac 端 6 位配对码" style="margin-bottom:8px;" />
-            <button class="btn muted-btn" onclick="mSyncManualMac('preManualMacHost','preManualMacPort','preManualMacCode')">直连 Mac 同步</button>
-          </div>
-        </div>
+        <input id="uPass" class="input-box" type="password" placeholder="输入主密码" onkeydown="if(event.key==='Enter')mUnlock()" style="margin-bottom:12px;" />
+        <button class="btn" onclick="mUnlock()">登录</button>
+        <div id="uMsg" class="err-txt"></div>
       </div>
     </section>
 
-    <!-- MAIN APP VIEWS -->
+    <!-- 主界面 -->
     <section id="appView" class="hidden">
-      <!-- TAB 1: VAULT -->
+      <!-- 1. 极简搜索主页 -->
       <div id="tab-vault">
         <div class="search-wrap">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#9a8f82" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-          <input id="mSearch" type="search" placeholder="搜索网站、账号或备注" oninput="renderMobileList()" />
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#0077ed" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input id="mSearch" type="search" placeholder="搜索网站、账号、邮箱或手机号…" oninput="onMobileSearch()" />
         </div>
-        <div id="catStrip" class="cat-strip"></div>
-        <div id="mList" class="group"></div>
+        <div id="mList" class="glass-list"></div>
       </div>
 
-      <!-- TAB 2: ADD -->
+      <!-- 2. 智能录入页 -->
       <div id="tab-add" class="hidden">
-        <div class="group">
-          <div class="form-row">
-            <label>名称</label>
-            <input id="aTitle" type="text" placeholder="如 GitHub、招商银行、gmail.com" />
-          </div>
-          <div class="form-row">
-            <label>账号</label>
-            <input id="aUser" type="text" placeholder="用户名 / 邮箱 / 手机号" />
-          </div>
-          <div class="form-row">
-            <label>密码</label>
-            <input id="aPass" type="text" placeholder="输入密码" />
-            <button class="btn inline-chip" type="button" onclick="genRandomPass()">随机</button>
-          </div>
-          <div id="aNotesRow" class="form-row hidden">
-            <label>备注</label>
-            <input id="aNotes" type="text" placeholder="绑定手机或用途说明" />
-          </div>
+        <div class="glass-card">
+          <div style="font-size:15.5px;font-weight:700;margin-bottom:6px;">智能录入</div>
+          <div style="font-size:12.5px;color:var(--sub);margin-bottom:10px;">直接用系统输入法打字、语音听写或粘贴账号信息，点击即可自动识别并加密保存。</div>
+          <textarea id="mIngestText" class="input-box" rows="6" style="min-height:150px;resize:vertical;margin-bottom:12px;" placeholder="例如：&#10;GitHub 账号 dev@keygraph.io 密码 xxx&#10;或者：微信绑定手机号 13800138000"></textarea>
+          <button class="btn" onclick="mSmartIngest()">识别并保存</button>
+          <div id="aMsg" style="margin-top:10px;font-size:13px;line-height:1.5;"></div>
         </div>
-
-        <div style="display:flex;justify-content:space-between;align-items:center;padding:0 4px 14px;">
-          <span id="toggleNoteLink" class="link-txt" onclick="toggleNoteField()">+ 添加备注</span>
-          <span class="link-txt" onclick="togglePasteHelper()">粘贴自动填入</span>
-        </div>
-
-        <div id="pasteHelperBox" class="group-pad hidden">
-          <textarea id="pasteRaw" rows="3" class="input-box" placeholder="粘贴如：GitHub 账号 abc@qq.com 密码 Pass1234" style="margin-bottom:8px;"></textarea>
-          <button class="btn sm" onclick="parsePasteToAdd()">填入表单</button>
-        </div>
-
-        <button class="btn" onclick="mAddNode()">保存</button>
-        <div id="aMsg"></div>
       </div>
 
-      <!-- TAB 3: SYNC -->
+      <!-- 3. 近场端到端同步页 -->
       <div id="tab-nearby" class="hidden">
-        <div class="sec-label">本机配对码</div>
-        <div class="group-pad">
-          <div style="font-size:13px;color:var(--sub);">在 Mac 端拉取手机数据时输入：</div>
-          <div id="pairCodeText" class="code-digits">------</div>
-          <div id="phoneLanIpText" style="font-size:12.5px;color:var(--sub);text-align:center;margin-bottom:10px;"></div>
-          <button class="btn muted-btn" onclick="refreshPairCode()">换一个</button>
-        </div>
-
-        <div class="sec-label">附近电脑</div>
-        <div class="group-pad">
-          <button class="btn" onclick="mDiscoverMacs('macList')">搜索并同步 Mac</button>
-          <div id="macList" style="margin-top:12px;"></div>
-          <div style="margin-top:14px;padding-top:12px;border-top:0.5px solid var(--hairline);">
-            <div style="font-size:12.5px;color:var(--sub);margin-bottom:8px;">若未自动发现（如部分 Wi‑Fi 隔离组播），输入 Mac 内网 IP 直连：</div>
-            <div style="display:flex;gap:8px;margin-bottom:8px;">
-              <input id="manualMacHost" class="input-box" type="text" placeholder="Mac 内网 IP（如 10.89.23.106）" style="flex:1;" />
-              <input id="manualMacPort" class="input-box" type="text" value="4178" style="width:74px;text-align:center;" />
+        <div class="glass-card" style="text-align:center;">
+          <div class="radar-stage">
+            <div class="radar-ring"></div>
+            <div class="radar-ring r2"></div>
+            <div class="dev-node" title="Mac">
+              <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="3" y="4" width="18" height="12" rx="2"/><path d="M2 20h20"/></svg>
             </div>
-            <input id="manualMacCode" class="input-box" type="text" inputmode="numeric" maxlength="6" placeholder="输入 Mac 端 6 位配对码" style="margin-bottom:8px;" />
-            <button class="btn muted-btn" onclick="mSyncManualMac('manualMacHost','manualMacPort','manualMacCode')">直连 Mac 双向同步</button>
-          </div>
-        </div>
-      </div>
-
-      <!-- TAB 4: SETTINGS -->
-      <div id="tab-me" class="hidden">
-        <div class="sec-label">概览</div>
-        <div class="group">
-          <div class="set-row">
-            <div class="set-title">已存账号</div>
-            <div id="statTotal" style="font-size:15px;color:var(--amber-ink);font-weight:600;">0</div>
-          </div>
-          <div class="set-row">
-            <div class="set-title">最近同步电脑</div>
-            <div id="statMac" style="font-size:14px;color:var(--sub);">未配对</div>
-          </div>
-        </div>
-
-        <div class="sec-label">安全</div>
-        <div class="group">
-          <div class="set-row">
-            <div>
-              <div class="set-title">指纹解锁</div>
-              <div class="set-desc">使用指纹快速解锁</div>
+            <div class="beam-line"></div>
+            <div class="dev-node" title="Phone">
+              <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 18h.01"/></svg>
             </div>
-            <label class="switch">
-              <input id="swBio" type="checkbox" onchange="onToggleBio(this.checked)" />
-              <span class="slider"></span>
-            </label>
           </div>
-          <div class="set-row">
-            <div>
-              <div class="set-title">离开电脑自动锁定</div>
-              <div class="set-desc">离开配对 Mac 所在网络后自动锁定</div>
+
+          <div id="syncBannerPill" class="status-pill" style="margin-bottom:12px;">
+            <span class="status-dot"></span>
+            <span id="syncBannerTxt">等待与附近 Mac 自动互相同步</span>
+          </div>
+
+          <div style="font-size:13px;color:var(--sub);">本机近场配对码</div>
+          <div id="pairCodeBoxes" class="code-boxes">
+            <div class="code-box">-</div><div class="code-box">-</div><div class="code-box">-</div>
+            <div class="code-box">-</div><div class="code-box">-</div><div class="code-box">-</div>
+          </div>
+          <div id="pairCodeText" class="hidden">------</div>
+          <div id="phoneLanIpText" style="font-size:12px;color:var(--sub);margin-bottom:12px;">近场端到端加密 · 零云端</div>
+
+          <div style="display:flex;gap:8px;">
+            <button class="btn light" style="flex:1;" onclick="refreshPairCode()">刷新配对码</button>
+            <button class="btn" style="flex:1.4;" onclick="mDiscoverMacs('macList', true)">检测附近设备</button>
+          </div>
+          <div id="macList" style="margin-top:12px;text-align:left;"></div>
+          <div id="syncDiffCard" class="hidden" style="margin-top:10px;padding-top:12px;border-top:1px solid var(--hairline);text-align:left;">
+            <div class="diff-grid" style="margin-top:0;">
+              <div class="diff-stat"><div class="diff-num" id="cntPhone">-</div><div class="diff-lbl">手机账号</div></div>
+              <div class="diff-stat"><div class="diff-num" id="cntMac">-</div><div class="diff-lbl">Mac 账号</div></div>
+              <div class="diff-stat"><div class="diff-num" id="cntMerge" style="color:var(--accent);">-</div><div class="diff-lbl">待合并</div></div>
             </div>
-            <label class="switch">
-              <input id="swAway" type="checkbox" onchange="onToggleAway(this.checked)" />
-              <span class="slider"></span>
-            </label>
+            <div style="display:flex;gap:8px;">
+              <button class="btn light" style="flex:1;" onclick="refreshSyncPreview()">刷新对比</button>
+              <button class="btn" id="btnStartMerge" style="flex:1.4;" onclick="runAnimatedMerge()">开始合并同步</button>
+            </div>
+            <div id="mergeAnimBox" class="merge-anim hidden">
+              <div style="display:flex;align-items:center;gap:8px;font-size:13px;font-weight:600;color:var(--accent);">
+                <span class="spin-ico" id="mergeSpin">⟳</span>
+                <span id="mergeStepText">正在准备合并…</span>
+              </div>
+              <div class="prog-track"><div class="prog-fill" id="mergeProgFill"></div></div>
+            </div>
           </div>
         </div>
-
-        <button class="btn danger-txt" onclick="mLockVault()">立即锁定</button>
       </div>
     </section>
   </main>
 
-  <!-- BOTTOM TAB BAR -->
-  <nav id="tabBar" class="tabbar hidden">
-    <button class="tab-btn active" data-tab="nearby" onclick="switchTab('nearby')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
-      <span>连接同步</span>
-    </button>
-    <button class="tab-btn" data-tab="vault" onclick="switchTab('vault')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
-      <span>密码库</span>
-    </button>
-    <button class="tab-btn" data-tab="add" onclick="switchTab('add')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
-      <span>添加</span>
-    </button>
-    <button class="tab-btn" data-tab="me" onclick="switchTab('me')">
-      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
-      <span>设置</span>
-    </button>
-  </nav>
+  <!-- 悬浮三段胶囊导航栏：搜索 / 导入 / 同步 -->
+  <div id="tabBar" class="tabbar-wrap hidden">
+    <nav class="tabbar">
+      <button class="tab-btn active" data-tab="vault" onclick="switchTab('vault')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <span>搜索</span>
+      </button>
+      <button class="tab-btn" data-tab="add" onclick="switchTab('add')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
+        <span>导入</span>
+      </button>
+      <button class="tab-btn" data-tab="nearby" onclick="switchTab('nearby')">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17 1l4 4-4 4"/><path d="M3 11V9a4 4 0 0 1 4-4h14"/><path d="M7 23l-4-4 4-4"/><path d="M21 13v2a4 4 0 0 1-4 4H3"/></svg>
+        <span>同步</span>
+      </button>
+    </nav>
+  </div>
 
-  <!-- DETAIL BOTTOM SHEET -->
-  <div id="detailSheet" class="sheet-mask hidden" onclick="if(event.target===this)closeDetailSheet()">
+  <!-- 设置抽屉 -->
+  <div id="settingsSheet" class="sheet-mask hidden" onclick="if(event.target===this)closeSettingsSheet()">
     <div class="sheet">
       <div class="sheet-bar"></div>
-      <div id="detailContent"></div>
+      <div style="font-size:17px;font-weight:700;margin-bottom:10px;">安全与概览</div>
+      <div class="set-row">
+        <div>已存账号</div>
+        <div id="statTotal" style="font-weight:700;color:var(--accent);">0</div>
+      </div>
+      <div class="set-row">
+        <div>最近同步电脑</div>
+        <div id="statMac" style="color:var(--sub);font-size:13.5px;">未配对</div>
+      </div>
+      <div class="set-row">
+        <div>
+          <div style="font-weight:600;">指纹 / 面容解锁</div>
+          <div style="font-size:12px;color:var(--sub);">打开时优先验证生物识别</div>
+        </div>
+        <label class="switch">
+          <input id="swBio" type="checkbox" onchange="onToggleBio(this.checked)" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <div class="set-row">
+        <div>
+          <div style="font-weight:600;">离开电脑自动锁定</div>
+          <div style="font-size:12px;color:var(--sub);">离开配对 Mac 网络后自动锁定</div>
+        </div>
+        <label class="switch">
+          <input id="swAway" type="checkbox" onchange="onToggleAway(this.checked)" />
+          <span class="slider"></span>
+        </label>
+      </div>
+      <button class="btn danger-txt" style="margin-top:14px;" onclick="closeSettingsSheet();mLockVault()">立即锁定密码本</button>
     </div>
   </div>
 
-  <!-- BIOMETRIC ENROLL SHEET -->
+  <!-- 指纹录入验证抽屉 -->
   <div id="bioEnrollSheet" class="sheet-mask hidden" onclick="if(event.target===this)cancelBioEnroll()">
     <div class="sheet">
       <div class="sheet-bar"></div>
-      <div class="group-pad">
-        <div style="font-size:17px;font-weight:700;margin-bottom:6px;">开启指纹解锁</div>
-        <div style="font-size:13px;color:var(--sub);margin-bottom:12px;">请输入主密码以验证身份。</div>
-        <input id="bioEnrollPass" class="input-box" type="password" placeholder="主密码" style="margin-bottom:12px;" />
-        <div style="display:flex;gap:10px;">
-          <button class="btn muted-btn" onclick="cancelBioEnroll()">取消</button>
-          <button class="btn" onclick="confirmBioEnroll()">确认</button>
-        </div>
-        <div id="bioEnrollMsg" class="err-txt"></div>
+      <div style="font-size:17px;font-weight:700;margin-bottom:6px;">开启指纹解锁</div>
+      <div style="font-size:13px;color:var(--sub);margin-bottom:12px;">请输入主密码以验证身份。</div>
+      <input id="bioEnrollPass" class="input-box" type="password" placeholder="主密码" style="margin-bottom:12px;" />
+      <div style="display:flex;gap:10px;">
+        <button class="btn light" onclick="cancelBioEnroll()">取消</button>
+        <button class="btn" onclick="confirmBioEnroll()">确认</button>
+      </div>
+      <div id="bioEnrollMsg" class="err-txt"></div>
+    </div>
+  </div>
+
+  <!-- 近场配对确认抽屉 -->
+  <div id="pairConfirmSheet" class="sheet-mask hidden">
+    <div class="sheet">
+      <div class="sheet-bar"></div>
+      <div style="font-size:17px;font-weight:700;margin-bottom:6px;">收到配对请求</div>
+      <div id="mPairConfirmDesc" style="font-size:13.5px;color:var(--sub);margin-bottom:14px;line-height:1.5;"></div>
+      <div style="display:flex;gap:10px;">
+        <button class="btn light" style="flex:1;" onclick="decideMobilePair(false)">拒绝</button>
+        <button class="btn" style="flex:1;" onclick="decideMobilePair(true)">同意配对</button>
       </div>
     </div>
   </div>
@@ -472,43 +603,53 @@
 
   <script>
     let allNodes = [];
-    let currentCat = 'all';
-    let currentTab = 'nearby';
+    let hitIds = new Set();
+    let searchSeq = 0;
+    let currentTab = 'vault';
     let autoBioTriggered = false;
     let initialScanDone = false;
     let deviceAuthed = !(window.KeyGraphNearby && window.KeyGraphNearby.promptDeviceAuth);
     let statusTimer = null;
 
-    const TAB_TITLES = { nearby: '连接电脑', vault: '密码库', add: '添加账号', me: '设置' };
-    const CAT_LABELS = {
-      all: '全部', identity: '主身份', dev: '开发', productivity: '效率',
-      work: '工作', social: '社交', finance: '金融', other: '其他'
-    };
-
+    const AVATAR_GRADIENTS = [
+      'linear-gradient(135deg,#0ea5e9,#0284c7)',
+      'linear-gradient(135deg,#14b8a6,#0d9488)',
+      'linear-gradient(135deg,#f97316,#ea580c)',
+      'linear-gradient(135deg,#3b82f6,#2563eb)',
+      'linear-gradient(135deg,#10b981,#059669)',
+      'linear-gradient(135deg,#f43f5e,#e11d48)',
+    ];
+    function avatarBg(title) {
+      let h = 0;
+      for (const c of String(title || 'K')) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+      return AVATAR_GRADIENTS[h % AVATAR_GRADIENTS.length];
+    }
     function esc(s) {
       return String(s || '').replace(/[&<>"']/g, c => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[c]));
     }
-
     function showToast(text) {
       const el = document.getElementById('toast');
       el.textContent = text;
       el.classList.remove('hidden');
       clearTimeout(el._t);
-      el._t = setTimeout(() => el.classList.add('hidden'), 2000);
+      el._t = setTimeout(() => el.classList.add('hidden'), 1800);
     }
-
     async function api(url, method = 'GET', body = null) {
       const opts = { method, headers: {} };
       if (body !== null) {
         opts.headers['Content-Type'] = 'application/json';
         opts.body = JSON.stringify(body);
       }
-      const r = await fetch(url, opts);
+      let r;
+      try {
+        r = await fetch(url, opts);
+      } catch (netErr) {
+        throw new Error('本地服务通信中断（' + (netErr && netErr.message ? netErr.message : 'network error') + '），请重试');
+      }
       const data = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(data.error || ('HTTP_' + r.status));
       return data;
     }
-
     function copyText(txt, label = '已复制') {
       if (!txt) return showToast('内容为空');
       try {
@@ -518,34 +659,18 @@
           navigator.clipboard.writeText(String(txt));
         }
         showToast(label);
+        return true;
       } catch {
         showToast('复制失败');
+        return false;
       }
-    }
-
-    function buildFullCopyText(node, sec) {
-      const user = sec.username || node.identifierHint || '';
-      const pass = sec.password || '';
-      const source = node.sourceDetail || node.source || '本地';
-      const notes = sec.notes || node.notes || '';
-      return `账号：${user}\n密码：${pass}\n来源：${source}\n备注：${notes}`;
-    }
-
-    function classifyNode(n) {
-      if (n.category && CAT_LABELS[n.category]) return n.category;
-      const t = ((n.title || '') + ' ' + (n.domain || '')).toLowerCase();
-      if (/github|gitlab|vercel|netlify|aws|aliyun|cloudflare|docker|npm|openai|anthropic|deepseek/.test(t)) return 'dev';
-      if (/notion|figma|linear|slack|feishu|lark|dingtalk|zoom|wps|office/.test(t)) return 'productivity';
-      if (/jira|confluence|admin|oa|erp|vpn|jenkins/.test(t)) return 'work';
-      if (/wechat|qq|weibo|bilibili|zhihu|douyin|xiaohongshu|twitter|x\.com|discord|reddit|youtube/.test(t)) return 'social';
-      if (/alipay|bank|cmb|icbc|ccb|paypal|stripe|visa|jd|taobao|meituan/.test(t)) return 'finance';
-      if (/gmail|qq\.com|163\.com|icloud|apple|google|microsoft|phone|手机|邮箱/.test(t)) return 'identity';
-      return 'other';
     }
 
     function refreshPairCode() {
       const code = String(Math.floor(100000 + Math.random() * 900000));
       document.getElementById('pairCodeText').textContent = code;
+      const boxes = document.querySelectorAll('#pairCodeBoxes .code-box');
+      boxes.forEach((b, i) => { b.textContent = code[i] || '-'; });
       if (window.KeyGraphNearby && window.KeyGraphNearby.setPairCode) {
         window.KeyGraphNearby.setPairCode(code);
       }
@@ -560,11 +685,16 @@
         checkVaultState();
       }
     }
-
-    window.onDeviceAuthResult = function(ok) {
+    window.onDeviceAuthResult = async function(ok) {
       if (ok) {
         deviceAuthed = true;
         document.getElementById('deviceGate').classList.add('hidden');
+        try {
+          const st = await api('/api/status');
+          if (st.exists && !st.unlocked && st.biometricEnabled) {
+            await api('/api/vault/biometric-unlock', 'POST', {});
+          }
+        } catch {}
         checkVaultState();
       } else {
         showToast('身份验证未通过，请重试');
@@ -577,8 +707,6 @@
         document.getElementById('appView').classList.add('hidden');
         document.getElementById('tabBar').classList.add('hidden');
         document.getElementById('lockView').classList.add('hidden');
-        document.getElementById('navTitle').textContent = 'KeyGraph';
-        document.getElementById('navRight').textContent = '已锁定';
         return;
       }
       document.getElementById('deviceGate').classList.add('hidden');
@@ -589,29 +717,35 @@
         const tabBar = document.getElementById('tabBar');
         const initCard = document.getElementById('initCard');
         const unlockCard = document.getElementById('unlockCard');
-        const preNearby = document.getElementById('preNearbyCard');
 
-        appView.classList.remove('hidden');
-        tabBar.classList.remove('hidden');
-        const ipEl = document.getElementById('phoneLanIpText');
-        if (ipEl) ipEl.textContent = st.lanIp ? `本机内网 IP：${st.lanIp}:4179（等待电脑连接）` : '正在等待电脑连接...';
         document.getElementById('statMac').textContent = st.lastMacHost || '未配对';
         document.getElementById('swBio').checked = !!st.biometricEnabled;
         document.getElementById('swAway').checked = !!st.autoLockAway;
 
+        const macPill = document.getElementById('navMacPill');
+        const macTxt = document.getElementById('navRight');
+        if (st.lastMacHost) {
+          macPill.classList.remove('idle');
+          macTxt.textContent = 'Mac 已连接';
+          document.getElementById('syncBannerTxt').textContent = `已与 ${st.lastMacHost} 自动互相同步`;
+        } else {
+          macPill.classList.add('idle');
+          macTxt.textContent = st.unlocked ? '已解锁' : '待连接';
+        }
+        const ipEl = document.getElementById('phoneLanIpText');
+        if (ipEl) ipEl.textContent = st.lanIp ? `本机 ${st.lanIp}:4179 · 近场端到端加密` : '近场端到端加密 · 零云端';
+
         const needsAuth = (currentTab === 'vault' || currentTab === 'add');
         if (needsAuth && (!st.exists || !st.unlocked)) {
+          appView.classList.add('hidden');
+          tabBar.classList.add('hidden');
           lockView.classList.remove('hidden');
-          document.getElementById('tab-' + currentTab).classList.add('hidden');
           if (!st.exists) {
-            document.getElementById('navTitle').textContent = '创建密码本';
             initCard.classList.remove('hidden');
             unlockCard.classList.add('hidden');
           } else {
-            document.getElementById('navTitle').textContent = '解锁密码本';
             initCard.classList.add('hidden');
-            if (preNearby.classList.contains('hidden')) unlockCard.classList.remove('hidden');
-            document.getElementById('uSkWrap').classList.toggle('hidden', !!st.hasSavedSk);
+            unlockCard.classList.remove('hidden');
             const bioSupported = !window.KeyGraphNearby || !window.KeyGraphNearby.isBiometricSupported || window.KeyGraphNearby.isBiometricSupported();
             const showBio = !!(st.biometricEnabled && bioSupported);
             document.getElementById('bioUnlockBtn').classList.toggle('hidden', !showBio);
@@ -625,20 +759,23 @@
         }
 
         lockView.classList.add('hidden');
-        ['nearby', 'vault', 'add', 'me'].forEach(t => {
+        appView.classList.remove('hidden');
+        tabBar.classList.remove('hidden');
+        ['nearby', 'vault', 'add'].forEach(t => {
           document.getElementById('tab-' + t).classList.toggle('hidden', t !== currentTab);
         });
-        document.getElementById('navTitle').textContent = TAB_TITLES[currentTab] || '连接电脑';
-        document.getElementById('navRight').textContent = st.unlocked ? (st.autoLockAway ? '离开自动锁已开' : '已解锁') : '免密直连模式';
 
         if (st.unlocked) {
           autoBioTriggered = false;
           await loadGraph();
           startStatusPoll();
+          if (st.lastMacHost && !initialScanDone) {
+            initialScanDone = true;
+            mDiscoverMacs('macList', true);
+          }
         } else {
           stopStatusPoll();
         }
-
         if (currentTab === 'nearby' && !initialScanDone) {
           initialScanDone = true;
           mDiscoverMacs('macList', true);
@@ -660,24 +797,8 @@
         } catch {}
       }, 5000);
     }
-
     function stopStatusPoll() {
       if (statusTimer) { clearInterval(statusTimer); statusTimer = null; }
-    }
-
-    function toggleManualSk() {
-      document.getElementById('uSkWrap').classList.toggle('hidden');
-    }
-
-    function openPreUnlockNearby() {
-      document.getElementById('initCard').classList.add('hidden');
-      document.getElementById('unlockCard').classList.add('hidden');
-      document.getElementById('preNearbyCard').classList.remove('hidden');
-    }
-
-    function closePreUnlockNearby() {
-      document.getElementById('preNearbyCard').classList.add('hidden');
-      checkVaultState();
     }
 
     async function mInit() {
@@ -685,28 +806,21 @@
       const msg = document.getElementById('initMsg');
       msg.textContent = '';
       try {
-        const res = await api('/api/vault/init', 'POST', { masterPassword: mp });
-        document.getElementById('initSkText').textContent = res.secretKey;
-        document.getElementById('initSkBox').classList.remove('hidden');
-      } catch (e) {
-        msg.textContent = e.message;
-      }
+        await api('/api/vault/init', 'POST', { masterPassword: mp, secretKey: '' });
+        document.getElementById('initPass').value = '';
+        await checkVaultState();
+      } catch (e) { msg.textContent = e.message; }
     }
-
     async function mUnlock() {
       const mp = document.getElementById('uPass').value;
-      const sk = document.getElementById('uSk').value.trim();
       const msg = document.getElementById('uMsg');
       msg.textContent = '';
       try {
-        await api('/api/vault/unlock', 'POST', { masterPassword: mp, secretKey: sk });
+        await api('/api/vault/unlock', 'POST', { masterPassword: mp, secretKey: '' });
         document.getElementById('uPass').value = '';
         await checkVaultState();
-      } catch (e) {
-        msg.textContent = e.message;
-      }
+      } catch (e) { msg.textContent = e.message; }
     }
-
     function triggerBioUnlock() {
       if (window.KeyGraphNearby && window.KeyGraphNearby.promptBiometric) {
         window.KeyGraphNearby.promptBiometric();
@@ -714,59 +828,51 @@
         showToast('当前环境不支持指纹');
       }
     }
-
     window.onAndroidBioResult = async function(ok) {
       if (!ok) return;
       try {
         await api('/api/vault/biometric-unlock', 'POST', {});
         await checkVaultState();
-      } catch (e) {
-        document.getElementById('uMsg').textContent = e.message;
-      }
+      } catch (e) { document.getElementById('uMsg').textContent = e.message; }
     };
-
     async function mLockVault() {
       await api('/api/vault/lock', 'POST', {});
       await checkVaultState();
     }
 
     async function loadGraph() {
-      const data = await api('/api/graph');
+      const data = await api('/api/graph?unmask=1');
       allNodes = (data.graph && data.graph.nodes) ? data.graph.nodes : [];
       document.getElementById('statTotal').textContent = allNodes.length;
-      renderCategories();
       renderMobileList();
     }
 
-    function renderCategories() {
-      const counts = { all: allNodes.length };
-      for (const n of allNodes) {
-        const c = classifyNode(n);
-        counts[c] = (counts[c] || 0) + 1;
-      }
-      const strip = document.getElementById('catStrip');
-      strip.innerHTML = Object.keys(CAT_LABELS)
-        .filter(k => k === 'all' || counts[k] > 0)
-        .map(k => `<button class="cat-chip ${currentCat === k ? 'active' : ''}" onclick="setCat('${k}')">${CAT_LABELS[k]} ${counts[k] || 0}</button>`)
-        .join('');
-    }
-
-    function setCat(k) {
-      currentCat = k;
-      renderCategories();
+    async function onMobileSearch() {
+      const q = (document.getElementById('mSearch').value || '').trim();
+      const seq = ++searchSeq;
       renderMobileList();
+      if (!q) { hitIds = new Set(); return; }
+      await new Promise(r => setTimeout(r, 180));
+      if (seq !== searchSeq) return;
+      try {
+        const r = await api('/api/accounts/lookup?q=' + encodeURIComponent(q));
+        if (seq !== searchSeq) return;
+        hitIds = new Set((r.matches || []).map(m => m.id));
+        renderMobileList();
+      } catch {}
     }
 
     function renderMobileList() {
       const q = (document.getElementById('mSearch').value || '').trim().toLowerCase();
+      const byTime = (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
       const filtered = allNodes.filter(n => {
-        if (currentCat !== 'all' && classifyNode(n) !== currentCat) return false;
-        if (!q) return true;
-        return ((n.title || '') + ' ' + (n.domain || '') + ' ' + (n.identifierHint || '') + ' ' + (n.notes || '')).toLowerCase().includes(q);
-      });
+        if (!q) return n.hasSecret;
+        return (`${n.title} ${n.domain} ${n.identifierHint} ${n.fullUsername || ''} ${n.notes}`).toLowerCase().includes(q) || hitIds.has(n.id);
+      }).sort(byTime).slice(0, 60);
+
       const el = document.getElementById('mList');
       if (!filtered.length) {
-        el.innerHTML = '<div style="text-align:center;padding:30px 16px;color:var(--sub);font-size:14px;">暂无匹配条目</div>';
+        el.innerHTML = '<div style="text-align:center;padding:34px 16px;color:var(--sub);font-size:14px;">暂无匹配的账号记录</div>';
         return;
       }
       el.innerHTML = filtered.map(n => {
@@ -774,201 +880,123 @@
         const sub = [n.identifierHint, n.domain].filter(Boolean).join(' · ') || '点击查看详情';
         const ch = esc(title.slice(0, 1).toUpperCase());
         return `
-          <div class="v-row" onclick="openDetail('${esc(n.id)}')">
-            <div class="v-icon">${ch}</div>
-            <div class="v-meta">
-              <div class="v-title">${esc(title)}</div>
-              <div class="v-sub">${esc(sub)}</div>
+          <div class="acc-card">
+            <div class="acc-row">
+              <div class="acc-top">
+                <div class="v-icon" style="background:${avatarBg(title)};">${ch}</div>
+                <div class="v-meta">
+                  <div class="v-title">${esc(title)}</div>
+                  <div class="v-sub">${esc(sub)}</div>
+                </div>
+              </div>
+              <div class="acc-actions">
+                <button class="pill-btn" id="mView_${esc(n.id)}" onclick="toggleMobileReveal('${esc(n.id)}', this)">查看</button>
+                <button class="pill-btn primary" onclick="mobileCopyAll('${esc(n.id)}', this)">复制</button>
+              </div>
             </div>
-            <button class="icon-btn" title="复制账号密码来源备注" onclick="event.stopPropagation();quickCopyFull('${esc(n.id)}')">
-              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>
-            </button>
+            <div class="inline-sec hidden" id="mSec_${esc(n.id)}" data-shown="0"></div>
           </div>`;
       }).join('');
     }
 
-    async function quickCopyFull(id) {
-      const node = allNodes.find(n => n.id === id);
-      if (!node) return;
+    async function toggleMobileReveal(id, btn) {
+      const box = document.getElementById('mSec_' + id);
+      if (!box) return;
+      if (box.getAttribute('data-shown') === '1') {
+        box.classList.add('hidden');
+        box.textContent = '';
+        box.setAttribute('data-shown', '0');
+        btn.textContent = '查看';
+        return;
+      }
       try {
         const data = await api('/api/nodes/' + encodeURIComponent(id) + '/reveal', 'POST', {});
         const sec = data.secret || {};
-        copyText(buildFullCopyText(node, sec), '已复制账号密码来源备注');
-      } catch (e) {
-        showToast(e.message);
-      }
+        const lines = [];
+        if (sec.username) lines.push('账号：' + sec.username);
+        if (sec.password || sec.apiKey) lines.push('密码：' + (sec.password || sec.apiKey));
+        box.innerHTML = lines.map(esc).join('<br/>') || '(无明文密码)';
+        box.classList.remove('hidden');
+        box.setAttribute('data-shown', '1');
+        btn.textContent = '隐藏';
+      } catch (e) { showToast(e.message); }
     }
 
-    async function openDetail(id) {
-      const node = allNodes.find(n => n.id === id);
-      if (!node) return;
+    async function mobileCopyAll(id, btn) {
       try {
         const data = await api('/api/nodes/' + encodeURIComponent(id) + '/reveal', 'POST', {});
         const sec = data.secret || {};
-        const title = node.title || node.domain || '账号详情';
-        const user = sec.username || node.identifierHint || '';
-        const pass = sec.password || '';
-        const notes = sec.notes || node.notes || '';
-        const source = node.sourceDetail || node.source || '本地';
-        const fullCopy = buildFullCopyText(node, sec);
-
-        document.getElementById('detailContent').innerHTML = `
-          <div style="padding:4px 4px 12px;">
-            <div style="font-size:19px;font-weight:700;">${esc(title)}</div>
-            ${node.domain ? `<div style="font-size:13px;color:var(--sub);margin-top:2px;">${esc(node.domain)}</div>` : ''}
-          </div>
-          <div class="group">
-            <div class="set-row">
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:12px;color:var(--sub);">账号</div>
-                <div style="font-size:15px;font-weight:500;word-break:break-all;margin-top:2px;">${esc(user || '—')}</div>
-              </div>
-              <button class="btn sm muted-btn" onclick="copyText(${JSON.stringify(user)}, '账号已复制')">复制</button>
-            </div>
-            <div class="set-row">
-              <div style="min-width:0;flex:1;">
-                <div style="font-size:12px;color:var(--sub);">密码</div>
-                <div id="dPassVal" data-raw="${esc(pass)}" data-shown="0" style="font-size:15px;font-weight:500;word-break:break-all;margin-top:2px;">${pass ? '••••••••••••' : '—'}</div>
-              </div>
-              <div style="display:flex;gap:6px;">
-                <button class="btn sm muted-btn" onclick="toggleDetailPass()">显示</button>
-                <button class="btn sm inline-chip" onclick="copyText(${JSON.stringify(pass)}, '密码已复制')">复制</button>
-              </div>
-            </div>
-            <div class="set-row">
-              <div>
-                <div style="font-size:12px;color:var(--sub);">来源</div>
-                <div style="font-size:14px;margin-top:2px;">${esc(source)}</div>
-              </div>
-            </div>
-            ${notes ? `<div class="set-row"><div><div style="font-size:12px;color:var(--sub);">备注</div><div style="font-size:14px;margin-top:2px;">${esc(notes)}</div></div></div>` : ''}
-          </div>
-          <button class="btn" onclick="copyText(${JSON.stringify(fullCopy)}, '已复制账号密码来源备注')">复制账号密码来源备注</button>
-        `;
-        document.getElementById('detailSheet').classList.remove('hidden');
-      } catch (e) {
-        showToast(e.message);
-      }
+        const parts = [];
+        if (sec.username) parts.push('账号：' + sec.username);
+        if (sec.password || sec.apiKey) parts.push('密码：' + (sec.password || sec.apiKey));
+        const ok = copyText(parts.join('\n') || sec.username || sec.password || '', '已一键复制账号与密码');
+        if (ok && btn) {
+          btn.classList.add('copied');
+          btn.textContent = '已复制';
+          setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '复制'; }, 1300);
+        }
+      } catch (e) { showToast(e.message); }
     }
 
-    function toggleDetailPass() {
-      const el = document.getElementById('dPassVal');
-      const raw = el.getAttribute('data-raw') || '';
-      if (!raw) return;
-      const shown = el.getAttribute('data-shown') === '1';
-      el.textContent = shown ? '••••••••••••' : raw;
-      el.setAttribute('data-shown', shown ? '0' : '1');
-    }
-
-    function closeDetailSheet() {
-      document.getElementById('detailSheet').classList.add('hidden');
-    }
-
-    function toggleNoteField() {
-      const row = document.getElementById('aNotesRow');
-      row.classList.toggle('hidden');
-      document.getElementById('toggleNoteLink').textContent = row.classList.contains('hidden') ? '+ 添加备注' : '收起备注';
-    }
-
-    function togglePasteHelper() {
-      document.getElementById('pasteHelperBox').classList.toggle('hidden');
-    }
-
-    function parsePasteToAdd() {
-      const raw = (document.getElementById('pasteRaw').value || '').trim();
-      if (!raw) return showToast('请先粘贴文本');
-      const emailM = raw.match(/[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/);
-      const passM = raw.match(/(?:密码|pwd|password|pass)[:：\s]*([^\s,，;；]+)/i);
-      const userM = raw.match(/(?:账号|用户名|user|username|account|手机|邮箱)[:：\s]*([^\s,，;；]+)/i);
-      const firstLine = raw.split(/[\n,，\s]+/)[0] || '';
-      if (!document.getElementById('aTitle').value) document.getElementById('aTitle').value = firstLine.replace(/^(网站|名称)[:：]/, '');
-      if (userM) document.getElementById('aUser').value = userM[1];
-      else if (emailM) document.getElementById('aUser').value = emailM[0];
-      if (passM) document.getElementById('aPass').value = passM[1];
-      document.getElementById('pasteHelperBox').classList.add('hidden');
-      showToast('已自动识别填入');
-    }
-
-    function genRandomPass() {
-      const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$%&*';
-      let out = '';
-      for (let i = 0; i < 16; i++) out += chars[Math.floor(Math.random() * chars.length)];
-      document.getElementById('aPass').value = out;
-    }
-
-    async function mAddNode() {
-      const rawTitle = document.getElementById('aTitle').value.trim();
-      const username = document.getElementById('aUser').value.trim();
-      const password = document.getElementById('aPass').value;
-      const notes = document.getElementById('aNotes').value.trim();
+    async function mSmartIngest() {
+      const text = (document.getElementById('mIngestText').value || '').trim();
       const msg = document.getElementById('aMsg');
-      msg.className = 'err-txt';
-      msg.textContent = '';
-
-      let title = rawTitle;
-      let domain = '';
-      if (/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(rawTitle)) {
-        domain = rawTitle.toLowerCase();
-      }
-
+      if (!text) return showToast('请先输入账号信息');
+      msg.className = 'ok-txt';
+      msg.textContent = '正在识别并加密保存…';
       try {
-        await api('/api/nodes', 'POST', {
-          title, domain, identifierHint: username, notes,
-          secret: { username, password }
-        });
-        document.getElementById('aTitle').value = '';
-        document.getElementById('aUser').value = '';
-        document.getElementById('aPass').value = '';
-        document.getElementById('aNotes').value = '';
-        msg.className = 'ok-txt';
-        msg.textContent = '已保存';
-        showToast('已保存');
-        await loadGraph();
+        const r = await api('/api/smart/command', 'POST', { text, mode: 'ingest' });
+        const res = r.result || {};
+        msg.className = res.skipped ? 'err-txt' : 'ok-txt';
+        msg.textContent = res.answer || '已保存';
+        if (!res.skipped) {
+          document.getElementById('mIngestText').value = '';
+          showToast('已保存');
+          await loadGraph();
+        }
       } catch (e) {
+        msg.className = 'err-txt';
         msg.textContent = e.message;
       }
     }
 
+    let selectedMac = null;
+
     async function mDiscoverMacs(containerId, autoSyncPaired = false) {
       const box = document.getElementById(containerId);
-      box.innerHTML = '<div style="font-size:13px;color:var(--sub);">正在扫描局域网电脑...</div>';
+      box.innerHTML = '<div style="font-size:13px;color:var(--sub);">正在扫描附近 Mac（Bonjour + 局域网并发探测）…</div>';
       try {
         const res = await api('/api/nearby/discover-macs');
         const macs = res.macs || [];
         if (!macs.length) {
-          box.innerHTML = '<div style="font-size:13px;color:var(--sub);">暂未发现附近 Mac（可直接用下方输入 Mac IP 直连，或等待电脑端发起连接）。</div>';
+          box.innerHTML = '<div style="font-size:13px;color:var(--sub);">暂未发现附近 Mac（请确认同一 Wi-Fi 并使用下方 IP 直连，或等待电脑端发起连接）。</div>';
           return;
         }
         box.innerHTML = macs.map((m, i) => `
-          <div style="padding:10px 0;border-top:0.5px solid var(--hairline);">
-            <div style="font-weight:600;font-size:15px;">${esc(m.name)}</div>
-            <div style="font-size:12px;color:var(--sub);margin:2px 0 8px;">${esc(m.host)}:${m.port} · ${m.paired ? '已配对（连上自动同步）' : '未配对'}</div>
-            <input id="pc_${containerId}_${i}" class="input-box" type="text" inputmode="numeric" maxlength="6" placeholder="${m.paired ? '已配对（如需重配可输入 6 位码）' : '输入 Mac 端 6 位配对码'}" style="margin-bottom:8px;" />
-            <button class="btn sm" onclick="mSyncMac('${esc(m.host)}', ${m.port}, '${containerId}', ${i}, ${!!m.paired})">双向同步</button>
+          <div style="padding:10px 0;border-top:1px solid var(--hairline);">
+            <div style="display:flex;justify-content:space-between;align-items:center;">
+              <div style="font-weight:600;font-size:14.5px;">${esc(m.name)}</div>
+              ${m.paired ? '<span id="macBadge_' + containerId + '_' + i + '" style="font-size:11.5px;font-weight:600;color:#047857;background:#ecfdf5;border:1px solid #a7f3d0;padding:2px 8px;border-radius:999px;">已连接</span>' : ''}
+            </div>
+            <div id="macSub_${containerId}_${i}" style="font-size:12px;color:var(--sub);margin:2px 0 ${m.paired ? '0' : '8px'};">${esc(m.host)}:${m.port} · ${m.paired ? '已配对，免输配对码' : '首次配对需在 Mac 上确认'}</div>
+            ${m.paired ? '' : `<button id="macBtn_${containerId}_${i}" class="btn sm" onclick="mConnectMacPreview('${esc(m.host)}', ${m.port}, '${esc(m.name)}', '${containerId}', ${i}, false)">请求配对连接</button>`}
           </div>
         `).join('');
         if (autoSyncPaired) {
           const idx = macs.findIndex(m => m.paired);
-          if (idx >= 0) {
-            await mSyncMac(macs[idx].host, macs[idx].port, containerId, idx, true);
-          }
+          if (idx >= 0) await mConnectMacPreview(macs[idx].host, macs[idx].port, macs[idx].name, containerId, idx, true);
         }
       } catch (e) {
         box.innerHTML = `<div class="err-txt">${esc(e.message)}</div>`;
       }
     }
 
-    async function mSyncMac(host, port, containerId, idx, paired) {
+    async function mConnectMacPreview(host, port, name, containerId, idx, paired) {
       const pcInput = document.getElementById(`pc_${containerId}_${idx}`);
       const pairCode = pcInput ? pcInput.value.trim() : '';
-      if (!paired && !pairCode) return showToast('请输入 Mac 端 6 位配对码');
-      try {
-        const res = await api('/api/nearby/sync-mac', 'POST', { host, port, pairCode });
-        showToast(`同步完成，共 ${res.totalNodes} 条`);
-        await checkVaultState();
-      } catch (e) {
-        showToast(e.message);
-      }
+      selectedMac = { host, port, name: name || host, pairCode, containerId, idx, paired: !!paired };
+      if (!paired) showToast('已向 Mac 发送配对请求，请在电脑上点击确认…');
+      await refreshSyncPreview();
     }
 
     async function mSyncManualMac(hostId, portId, codeId) {
@@ -976,26 +1004,105 @@
       const port = Number(document.getElementById(portId)?.value || 4178) || 4178;
       const pairCode = (document.getElementById(codeId)?.value || '').trim();
       if (!host) return showToast('请输入 Mac 内网 IP');
+      selectedMac = { host, port, name: host, pairCode };
+      await refreshSyncPreview();
+    }
+
+    async function refreshSyncPreview() {
+      if (!selectedMac) return;
       try {
-        const res = await api('/api/nearby/sync-mac', 'POST', { host, port, pairCode });
-        showToast(`直连同步完成，共 ${res.totalNodes} 条`);
-        await checkVaultState();
+        showToast('正在连接 Mac 比对账号数量…');
+        const res = await api('/api/nearby/preview-mac', 'POST', {
+          host: selectedMac.host,
+          port: selectedMac.port,
+          pairCode: selectedMac.pairCode || ''
+        });
+        document.getElementById('cntPhone').textContent = res.phoneCount ?? 0;
+        document.getElementById('cntMac').textContent = res.macCount ?? 0;
+        document.getElementById('cntMerge').textContent = res.mergeCount ?? 0;
+        const card = document.getElementById('syncDiffCard');
+        card.classList.remove('hidden');
+        document.getElementById('mergeAnimBox').classList.add('hidden');
+        document.getElementById('btnStartMerge').disabled = false;
+
+        const macPill = document.getElementById('navMacPill');
+        const macTxt = document.getElementById('navRight');
+        if (macPill && macTxt) {
+          macPill.classList.remove('idle');
+          macTxt.textContent = 'Mac 已连接';
+        }
+        document.getElementById('syncBannerTxt').textContent = `已连接 ${selectedMac.name}（${selectedMac.host}）`;
+        document.getElementById('statMac').textContent = selectedMac.host;
+
+        if (selectedMac.containerId !== undefined && selectedMac.idx !== undefined) {
+          const badge = document.getElementById(`macBadge_${selectedMac.containerId}_${selectedMac.idx}`);
+          if (badge) badge.textContent = '已连接';
+          const pc = document.getElementById(`pc_${selectedMac.containerId}_${selectedMac.idx}`);
+          if (pc) pc.remove();
+          const btn = document.getElementById(`macBtn_${selectedMac.containerId}_${selectedMac.idx}`);
+          if (btn) btn.remove();
+        }
+        showToast(`已连接 ${selectedMac.name}，待合并 ${res.mergeCount ?? 0} 条`);
+      } catch (e) { showToast(e.message); }
+    }
+
+    async function runAnimatedMerge() {
+      if (!selectedMac) return showToast('请先连接一台 Mac');
+      const btn = document.getElementById('btnStartMerge');
+      const box = document.getElementById('mergeAnimBox');
+      const fill = document.getElementById('mergeProgFill');
+      const stepTxt = document.getElementById('mergeStepText');
+      btn.disabled = true;
+      box.classList.remove('hidden');
+
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      let stage = '拉取与合并';
+      try {
+        fill.style.width = '22%';
+        stepTxt.textContent = '1/3 正在拉取 Mac 端加密快照…';
+        await sleep(320);
+
+        fill.style.width = '58%';
+        stepTxt.textContent = '2/3 正在比对并执行 LWW CRDT 双向合并…';
+        const res = await api('/api/nearby/sync-mac', 'POST', {
+          host: selectedMac.host,
+          port: selectedMac.port,
+          pairCode: selectedMac.pairCode || ''
+        });
+
+        stage = '回推与刷新';
+        fill.style.width = '88%';
+        stepTxt.textContent = '3/3 正在将合并结果安全回推至 Mac…';
+        await sleep(350);
+
+        fill.style.width = '100%';
+        stepTxt.textContent = `✅ 合并完成！当前共 ${res.totalNodes} 条账号（合并前 手机 ${res.phoneBefore} / Mac ${res.macBefore}）`;
+        document.getElementById('cntPhone').textContent = res.totalNodes;
+        document.getElementById('cntMac').textContent = res.totalNodes;
+        document.getElementById('cntMerge').textContent = 0;
+        showToast(`合并完成，共 ${res.totalNodes} 条`);
+        await loadGraph();
       } catch (e) {
+        fill.style.width = '0%';
+        stepTxt.textContent = `❌ 合并失败（${stage}）：${e.message}`;
         showToast(e.message);
+      } finally {
+        btn.disabled = false;
       }
     }
+
+    function openSettingsSheet() { document.getElementById('settingsSheet').classList.remove('hidden'); }
+    function closeSettingsSheet() { document.getElementById('settingsSheet').classList.add('hidden'); }
 
     async function onToggleAway(enabled) {
       try {
         await api('/api/mobile/prefs', 'POST', { autoLockAway: !!enabled });
         showToast(enabled ? '已开启离开自动锁定' : '已关闭离开自动锁定');
-        document.getElementById('navRight').textContent = enabled ? '离开自动锁已开' : '';
       } catch (e) {
         showToast(e.message);
         document.getElementById('swAway').checked = !enabled;
       }
     }
-
     async function onToggleBio(enabled) {
       if (enabled) {
         document.getElementById('bioEnrollPass').value = '';
@@ -1005,17 +1112,13 @@
         try {
           await api('/api/vault/biometric-disable', 'POST', {});
           showToast('已关闭指纹解锁');
-        } catch (e) {
-          showToast(e.message);
-        }
+        } catch (e) { showToast(e.message); }
       }
     }
-
     function cancelBioEnroll() {
       document.getElementById('bioEnrollSheet').classList.add('hidden');
       document.getElementById('swBio').checked = false;
     }
-
     async function confirmBioEnroll() {
       const mp = document.getElementById('bioEnrollPass').value;
       const msg = document.getElementById('bioEnrollMsg');
@@ -1025,9 +1128,7 @@
         document.getElementById('bioEnrollSheet').classList.add('hidden');
         document.getElementById('swBio').checked = true;
         showToast('指纹解锁已开启');
-      } catch (e) {
-        msg.textContent = e.message;
-      }
+      } catch (e) { msg.textContent = e.message; }
     }
 
     function switchTab(name) {
@@ -1036,9 +1137,57 @@
         btn.classList.toggle('active', btn.getAttribute('data-tab') === name);
       });
       if (name === 'nearby' && document.getElementById('pairCodeText').textContent === '------') {
-        refreshPairCode();
+        let mPendingPairReqId = '';
+    setInterval(async () => {
+      try {
+        const r = await api('/api/nearby/pending-pair');
+        const list = r.pending || [];
+        if (list.length > 0 && document.getElementById('pairConfirmSheet').classList.contains('hidden')) {
+          const req = list[0];
+          mPendingPairReqId = req.reqId;
+          document.getElementById('mPairConfirmDesc').textContent = `「${req.name}」(${req.platform || 'Mac'}) 请求与本机配对连接，同意后即可自动同步密码本。`;
+          document.getElementById('pairConfirmSheet').classList.remove('hidden');
+        }
+      } catch {}
+    }, 2000);
+    async function decideMobilePair(approve) {
+      const reqId = mPendingPairReqId;
+      mPendingPairReqId = '';
+      document.getElementById('pairConfirmSheet').classList.add('hidden');
+      if (!reqId) return;
+      try {
+        await api('/api/nearby/pair-decision', 'POST', { reqId, approve });
+        showToast(approve ? '已同意配对连接' : '已拒绝配对请求');
+      } catch (e) { showToast(e.message); }
+    }
+
+    refreshPairCode();
       }
       checkVaultState();
+    }
+
+    let mPendingPairReqId = '';
+    setInterval(async () => {
+      try {
+        const r = await api('/api/nearby/pending-pair');
+        const list = r.pending || [];
+        if (list.length > 0 && document.getElementById('pairConfirmSheet').classList.contains('hidden')) {
+          const req = list[0];
+          mPendingPairReqId = req.reqId;
+          document.getElementById('mPairConfirmDesc').textContent = `「${req.name}」(${req.platform || 'Mac'}) 请求与本机配对连接，同意后即可自动同步密码本。`;
+          document.getElementById('pairConfirmSheet').classList.remove('hidden');
+        }
+      } catch {}
+    }, 2000);
+    async function decideMobilePair(approve) {
+      const reqId = mPendingPairReqId;
+      mPendingPairReqId = '';
+      document.getElementById('pairConfirmSheet').classList.add('hidden');
+      if (!reqId) return;
+      try {
+        await api('/api/nearby/pair-decision', 'POST', { reqId, approve });
+        showToast(approve ? '已同意配对连接' : '已拒绝配对请求');
+      } catch (e) { showToast(e.message); }
     }
 
     refreshPairCode();

@@ -95,16 +95,31 @@ public class MainActivity extends Activity {
     private static class MacDiscoveryListener implements NsdManager.DiscoveryListener {
         private final NsdManager nsd;
         private final LocalVaultServer srv;
+        private final java.util.Queue<NsdServiceInfo> queue = new java.util.LinkedList<>();
+        private boolean resolving = false;
         MacDiscoveryListener(NsdManager nsd, LocalVaultServer srv) {
             this.nsd = nsd;
             this.srv = srv;
         }
+        private synchronized void enqueue(NsdServiceInfo svc) {
+            queue.add(svc);
+            if (!resolving) next();
+        }
+        private synchronized void next() {
+            NsdServiceInfo svc = queue.poll();
+            if (svc == null) { resolving = false; return; }
+            resolving = true;
+            try {
+                nsd.resolveService(svc, new MacResolveListener(srv, this));
+            } catch (Exception e) {
+                next();
+            }
+        }
+        synchronized void onResolveDone() { next(); }
         @Override public void onDiscoveryStarted(String regType) {}
         @Override public void onServiceFound(NsdServiceInfo service) {
             if (service.getServiceName() != null && service.getServiceName().contains(Build.MODEL)) return;
-            try {
-                nsd.resolveService(service, new MacResolveListener(srv));
-            } catch (Exception ignored) {}
+            enqueue(service);
         }
         @Override public void onServiceLost(NsdServiceInfo service) {}
         @Override public void onDiscoveryStopped(String serviceType) {}
@@ -114,13 +129,20 @@ public class MainActivity extends Activity {
 
     private static class MacResolveListener implements NsdManager.ResolveListener {
         private final LocalVaultServer srv;
-        MacResolveListener(LocalVaultServer srv) { this.srv = srv; }
-        @Override public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {}
+        private final MacDiscoveryListener parent;
+        MacResolveListener(LocalVaultServer srv, MacDiscoveryListener parent) {
+            this.srv = srv;
+            this.parent = parent;
+        }
+        @Override public void onResolveFailed(NsdServiceInfo serviceInfo, int errorCode) {
+            parent.onResolveDone();
+        }
         @Override public void onServiceResolved(NsdServiceInfo info) {
             InetAddress host = info.getHost();
-            if (host != null && info.getPort() > 0) {
+            if (host != null && info.getPort() > 0 && host instanceof java.net.Inet4Address) {
                 srv.addDiscoveredMac(info.getServiceName(), host.getHostAddress(), info.getPort());
             }
+            parent.onResolveDone();
         }
     }
 
@@ -233,6 +255,9 @@ public class MainActivity extends Activity {
             try {
                 BiometricManager bm = (BiometricManager) ctx.getSystemService(Context.BIOMETRIC_SERVICE);
                 if (bm == null) return false;
+                if (Build.VERSION.SDK_INT >= 30) {
+                    return bm.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK | BiometricManager.Authenticators.BIOMETRIC_STRONG) == BiometricManager.BIOMETRIC_SUCCESS;
+                }
                 return bm.canAuthenticate() == BiometricManager.BIOMETRIC_SUCCESS;
             } catch (Exception e) {
                 return false;
