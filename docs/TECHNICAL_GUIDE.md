@@ -46,7 +46,7 @@ keygraph/
 │   ├── popup.html
 │   └── popup.js
 ├── test/
-│   └── e2e.test.js              # 14 项全链路安全、MCP 与 E2EE 同步自动化测试
+│   └── e2e.test.js              # 22 项全链路安全、MCP 与 E2EE 同步自动化测试
 └── data/                        # 运行时自动生成（全密文存储，严禁提交到公开仓库）
     ├── vault.kg.json            # 本地加密金库文件
     └── relay-store.json         # 盲同步中继密文存储文件
@@ -130,7 +130,7 @@ keygraph/
 
 ## 7. 自动化测试验证
 
-运行 `npm test` 将执行 [test/e2e.test.js](file:///Users/chengzhengbo/Documents/idea/archive/playwork/keygraph/test/e2e.test.js) 中的全部 **14 项端到端测试**：
+运行 `npm test` 将执行 [test/e2e.test.js](file:///Users/chengzhengbo/Documents/idea/archive/playwork/keygraph/test/e2e.test.js) 中的全部 **22 项端到端测试**：
 - 双层加密建库 & 磁盘零明文审计
 - 锁定/错误密码拒绝/正确解锁
 - L0 图谱查询零明文验证

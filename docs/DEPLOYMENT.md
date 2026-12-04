@@ -140,7 +140,7 @@ KEYGRAPH_RELAY_URL=https://sync.yourdomain.com npm start
 
 | 平台 | 构建方式 | 产物 |
 | :--- | :--- | :--- |
-| **macOS 原生轻量版 (arm64)** | `npm run dist:mac:native`（无需 Electron，Swift + WKWebView 原生编译，体积极小） | `dist/KeyGraph.app`、`dist/KeyGraph-0.1.0-macOS-arm64.dmg` |
+| **macOS 原生双版本 (arm64)** | `npm run dist:mac:native`（Swift + WKWebView + Touch ID + Carbon 全局快捷键） | `dist/KeyGraph-0.1.0-macOS-arm64-standalone.dmg`（零依赖完整版）、`dist/KeyGraph-0.1.0-macOS-arm64-lite.dmg`（轻量版） |
 | **Chrome / Arc / Edge 插件** | `npm run dist:ext` | `dist/keygraph-chrome-extension-v0.1.0.zip` |
 | **Windows / Linux / Intel Mac** | 推送 Git Tag `v0.1.0` 触发 `.github/workflows/build-all.yml`（或在有外网环境下运行 `npm run dist:win` / `dist:linux` / `dist:mac`） | `.exe` (NSIS) / 便携 `.zip` / `.AppImage` / `.deb` / `.dmg` |
 | **iOS / Android 移动端** | 已内置 `capacitor.config.json`：`npx cap add ios && npx cap add android && npx cap sync` | Xcode `.ipa` / Android Studio `.apk` |
