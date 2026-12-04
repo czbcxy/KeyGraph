@@ -109,8 +109,7 @@ async function boot() {
   status = await api('/api/status');
   try { const p = await api('/api/prefs'); prefs = p.prefs || prefs; } catch (e) {}
   if (!status.unlocked) return renderLocked();
-  if (prefs.copyRequireAuth === false) sessionAuthed = true;
-  if (!sessionAuthed) return renderVerifyGate();
+  sessionAuthed = true;
   $('q').disabled = false;
   await loadNodes();
   renderList();
@@ -144,7 +143,7 @@ function renderVerifyGate() {
 }
 
 async function loadNodes() {
-  const g = await api('/api/graph');
+  const g = await api(sessionAuthed ? '/api/graph?unmask=1' : '/api/graph');
   allNodes = (g.graph && g.graph.nodes) || [];
 }
 
@@ -217,7 +216,7 @@ function filtered() {
   if (!allNodes) return [];
   if (!q) return allNodes.filter((n) => n.hasSecret).sort(byTimeDesc).slice(0, 60);
   return allNodes.filter((n) =>
-    `${n.title} ${n.identifierHint} ${n.domain} ${n.notes}`.toLowerCase().includes(q) || hitIds.has(n.id)
+    `${n.title} ${n.identifierHint} ${n.fullUsername || ''} ${n.domain} ${n.notes}`.toLowerCase().includes(q) || hitIds.has(n.id)
   ).sort(byTimeDesc).slice(0, 80);
 }
 

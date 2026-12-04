@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>KeyGraph Spotlight</title>
+<style>
+  :root {
+    --accent: #0077ed;
+    --border: rgba(226, 232, 240, 0.9);
+    --text: #101828;
+    --muted: #667085;
+    --surface: rgba(255, 255, 255, 0.96);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body { height: 100%; background: transparent; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", sans-serif;
+    color: var(--text);
+    -webkit-font-smoothing: antialiased;
+    padding: 8px;
+  }
+  .shell {
+    height: 100%;
+    display: flex; flex-direction: column;
+    border-radius: 18px;
+    background: linear-gradient(145deg, rgba(255, 251, 245, 0.97), rgba(255, 245, 248, 0.96));
+    backdrop-filter: blur(28px); -webkit-backdrop-filter: blur(28px);
+    border: 1px solid rgba(255, 255, 255, 0.92);
+    box-shadow: 0 22px 54px rgba(15, 23, 42, 0.24), 0 4px 12px rgba(15, 23, 42, 0.08);
+    overflow: hidden;
+  }
+  .top-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 14px 8px;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    flex-shrink: 0;
+  }
+  .brand {
+    display: flex; align-items: center; gap: 7px; font-size: 13px; font-weight: 700; color: var(--text);
+  }
+  .brand-dot {
+    width: 22px; height: 22px; border-radius: 7px;
+    background: linear-gradient(135deg, #0ea5e9, #0077ed);
+    display: flex; align-items: center; justify-content: center; color: #fff;
+  }
+  .tabs {
+    display: inline-flex; padding: 3px; border-radius: 999px;
+    background: rgba(15, 23, 42, 0.06); gap: 2px;
+  }
+  .tab-btn {
+    border: none; background: transparent; padding: 4px 13px; border-radius: 999px;
+    font-size: 12px; font-weight: 600; color: var(--muted); cursor: pointer; transition: .16s;
+  }
+  .tab-btn.active {
+    background: #fff; color: var(--accent); box-shadow: 0 1px 4px rgba(15, 23, 42, 0.1);
+  }
+  .esc-hint {
+    font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 5px;
+  }
+  .kbd {
+    font-size: 10.5px; padding: 1px 6px; border-radius: 5px;
+    background: rgba(255, 255, 255, 0.85); border: 1px solid var(--border);
+    color: var(--muted); font-family: ui-monospace, SFMono-Regular, monospace;
+  }
+  .search-wrap {
+    padding: 12px 14px 10px;
+    border-bottom: 1px solid rgba(15, 23, 42, 0.06);
+    display: flex; align-items: center; gap: 10px; flex-shrink: 0;
+    background: rgba(255, 255, 255, 0.72);
+  }
+  .search-wrap input {
+    flex: 1; border: none; outline: none; background: transparent;
+    font-size: 16px; color: var(--text);
+  }
+  .search-wrap input::placeholder { color: #98a2b3; }
+  .body {
+    flex: 1; min-height: 0; overflow-y: auto; padding: 10px 12px 12px;
+    display: flex; flex-direction: column; gap: 7px;
+  }
+  .row {
+    background: rgba(255, 255, 255, 0.9);
+    border: 1px solid rgba(229, 234, 242, 0.95);
+    border-radius: 12px; padding: 9px 11px;
+    display: flex; flex-direction: column; gap: 6px;
+    transition: border-color .14s, box-shadow .14s;
+  }
+  .row:hover, .row.focus {
+    border-color: rgba(0, 119, 237, 0.4);
+    box-shadow: 0 4px 14px rgba(0, 119, 237, 0.09);
+  }
+  .row-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .row-left { display: flex; align-items: center; gap: 10px; min-width: 0; flex: 1; }
+  .mono {
+    width: 30px; height: 30px; border-radius: 9px; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: center;
+    color: #fff; font-size: 13px; font-weight: 700;
+  }
+  .meta { min-width: 0; flex: 1; }
+  .title { font-size: 13.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+  .btn {
+    border: 1px solid var(--border); background: #fff; color: var(--text);
+    padding: 5px 10px; border-radius: 8px; font-size: 12px; font-weight: 500;
+    cursor: pointer; transition: .15s;
+  }
+  .btn:hover { background: #f1f5f9; }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: #0066cc; }
+  .btn.copied { background: #10b981 !important; border-color: #10b981 !important; color: #fff !important; }
+  .sec-box {
+    display: none; margin-left: 40px; padding: 6px 10px; border-radius: 8px;
+    background: #f8fafc; border: 1px solid var(--border);
+    font-family: ui-monospace, SFMono-Regular, monospace; font-size: 12px; line-height: 1.55;
+    word-break: break-all;
+  }
+  .import-box {
+    background: rgba(255, 255, 255, 0.92);
+    border: 1px solid var(--border); border-radius: 14px; padding: 12px;
+    display: flex; flex-direction: column; gap: 10px;
+  }
+  .import-box textarea {
+    width: 100%; min-height: 110px; border: 1.5px dashed #cbd5e1; border-radius: 10px;
+    padding: 10px; font-size: 13px; line-height: 1.55; outline: none; resize: vertical;
+    font-family: inherit; background: #f8fafc;
+  }
+  .import-box textarea:focus { border-color: var(--accent); background: #fff; }
+  .banner {
+    display: none; padding: 8px 10px; border-radius: 9px; font-size: 12px; line-height: 1.5;
+    background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af;
+  }
+  .auth-box {
+    margin: 22px auto; width: 100%; max-width: 340px;
+    background: #fff; border: 1px solid var(--border); border-radius: 14px; padding: 18px;
+    display: flex; flex-direction: column; gap: 10px; text-align: center;
+  }
+  .auth-box input {
+    border: 1px solid var(--border); border-radius: 9px; padding: 9px 11px; font-size: 13.5px; outline: none;
+  }
+  .empty { text-align: center; color: var(--muted); padding: 28px 12px; font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <div class="top-bar">
+    <div class="brand">
+      <div class="brand-dot">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><circle cx="7.5" cy="15.5" r="5.5"/><path d="m21 2-9.6 9.6"/><path d="m15.5 7.5 3 3L22 7l-3-3"/></svg>
+      </div>
+      <span>灵钥快捷呼出</span>
+    </div>
+    <div class="tabs">
+      <button class="tab-btn active" id="tabSearch" onclick="switchTab('search')">搜索</button>
+      <button class="tab-btn" id="tabImport" onclick="switchTab('import')">导入</button>
+    </div>
+    <div class="esc-hint"><span class="kbd">Esc</span><span>关闭</span></div>
+  </div>
+
+  <div id="authArea" style="display:none;flex:1;overflow-y:auto;"></div>
+
+  <div id="searchArea" style="display:flex;flex-direction:column;flex:1;min-height:0;">
+    <div class="search-wrap">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="#0077ed" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <input id="q" placeholder="搜索网站、账号、邮箱或手机号…（↑↓选择 · 回车复制）" oninput="onSearch()" onkeydown="onSearchKey(event)" />
+    </div>
+    <div class="body" id="results"></div>
+  </div>
+
+  <div id="importArea" style="display:none;flex:1;min-height:0;overflow-y:auto;padding:12px;">
+    <div class="import-box">
+      <textarea id="impText" placeholder="把 CSV 拖到这里、粘贴账号密码文字，或点击下方「语音输入」直接说出新账号…"></textarea>
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+        <div style="display:flex;gap:6px;">
+          <input type="file" id="csvPick" accept=".csv,.txt" style="display:none;" onchange="pickCsv(this)" />
+          <button class="btn" onclick="document.getElementById('csvPick').click()">选择 CSV</button>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button class="btn" id="btnVoice" onclick="toggleVoice()">语音输入</button>
+          <button class="btn primary" onclick="saveImport()">识别并保存</button>
+        </div>
+      </div>
+      <div class="banner" id="impMsg"></div>
+    </div>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let activeTab = params.get('tab') === 'import' ? 'import' : 'search';
+let allNodes = [];
+let visible = [];
+let focusIdx = 0;
+
+const COLORS = ['#0ea5e9','#14b8a6','#f97316','#3b82f6','#10b981','#f43f5e'];
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const colorFor = (t) => { let h = 0; for (const c of String(t || 'K')) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORS[h % COLORS.length]; };
+
+async function api(path, opt) {
+  const r = await fetch(path, Object.assign({ headers: { 'Content-Type': 'application/json' } }, opt || {}));
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(j.error || ('HTTP_' + r.status)); e.payload = j; throw e; }
+  return j;
+}
+
+function closeSpotlight() {
+  try { window.webkit.messageHandlers.keygraphCloseSpotlight.postMessage(1); } catch (e) {}
+}
+
+function copyNative(text) {
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphCopy) {
+      window.webkit.messageHandlers.keygraphCopy.postMessage(String(text || ''));
+      return true;
+    }
+  } catch (e) {}
+  return false;
+}
+
+function switchTab(tab) {
+  activeTab = tab === 'import' ? 'import' : 'search';
+  $('tabSearch').classList.toggle('active', activeTab === 'search');
+  $('tabImport').classList.toggle('active', activeTab === 'import');
+  if ($('authArea').style.display !== 'none') return;
+  $('searchArea').style.display = activeTab === 'search' ? 'flex' : 'none';
+  $('importArea').style.display = activeTab === 'import' ? 'block' : 'none';
+  setTimeout(() => $(activeTab === 'search' ? 'q' : 'impText')?.focus(), 40);
+}
+
+async function boot() {
+  switchTab(activeTab);
+  const st = await api('/api/status');
+  if (!st.unlocked) return renderUnlock(st);
+  $('authArea').style.display = 'none';
+  switchTab(activeTab);
+  await loadNodes();
+  renderResults();
+}
+
+function renderUnlock(st) {
+  $('searchArea').style.display = 'none';
+  $('importArea').style.display = 'none';
+  $('authArea').style.display = 'block';
+  $('authArea').innerHTML = `
+    <div class="auth-box">
+      <div style="font-weight:700;font-size:14.5px;">灵钥已锁定</div>
+      <div style="font-size:12px;color:var(--muted);">验证后即可使用快捷搜索与录入</div>
+      ${st.biometricAvailable ? '<button class="btn primary" id="bioBtn" style="padding:9px;">使用 Touch ID 解锁</button>' : ''}
+      <input type="password" id="mp" placeholder="输入总密码解锁" />
+      <button class="btn" id="mpBtn">密码解锁</button>
+      <div id="uerr" style="color:#e11d48;font-size:12px;"></div>
+    </div>`;
+  const goPwd = async () => {
+    $('uerr').textContent = '';
+    try {
+      await api('/api/vault/unlock', { method: 'POST', body: JSON.stringify({ masterPassword: $('mp').value }) });
+      await boot();
+    } catch (e) { $('uerr').textContent = e.message; }
+  };
+  $('mpBtn').onclick = goPwd;
+  $('mp').onkeydown = (e) => { if (e.key === 'Enter') goPwd(); };
+  if ($('bioBtn')) {
+    $('bioBtn').onclick = async () => {
+      try {
+        await api('/api/vault/biometric-unlock', { method: 'POST', body: '{}' });
+        await boot();
+      } catch (e) { $('uerr').textContent = e.message; }
+    };
+  }
+  setTimeout(() => $('mp').focus(), 40);
+}
+
+async function loadNodes() {
+  const g = await api('/api/graph?unmask=1');
+  allNodes = (g.graph && g.graph.nodes) || [];
+}
+
+function onSearch() {
+  focusIdx = 0;
+  renderResults();
+}
+
+function renderResults() {
+  const q = ($('q').value || '').trim().toLowerCase();
+  const byTime = (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
+  if (!q) {
+    visible = allNodes.filter((n) => n.hasSecret).sort(byTime).slice(0, 12);
+  } else {
+    visible = allNodes.filter((n) =>
+      `${n.title} ${n.domain} ${n.identifierHint} ${n.fullUsername || ''} ${n.notes}`.toLowerCase().includes(q)
+    ).sort(byTime).slice(0, 30);
+  }
+  if (!visible.length) {
+    $('results').innerHTML = '<div class="empty">暂无匹配账号，可切换到「导入」快速录入</div>';
+    return;
+  }
+  $('results').innerHTML = visible.map((n, i) => `
+    <div class="row ${i === focusIdx ? 'focus' : ''}">
+      <div class="row-top">
+        <div class="row-left">
+          <div class="mono" style="background:${colorFor(n.title)};">${esc((n.title || 'K')[0].toUpperCase())}</div>
+          <div class="meta">
+            <div class="title">${esc(n.title)}${n.domain ? ` <span style="font-weight:400;font-size:11.5px;color:var(--muted);">· ${esc(n.domain)}</span>` : ''}</div>
+            <div class="sub">${esc(n.identifierHint || n.fullUsername || '')}</div>
+          </div>
+        </div>
+        ${n.hasSecret ? `
+          <div class="actions">
+            <button class="btn" id="eye_${n.id}" onclick="toggleView('${n.id}')">查看</button>
+            <button class="btn primary" id="cp_${n.id}" onclick="copyRow('${n.id}', this)">一键复制</button>
+          </div>` : ''}
+      </div>
+      <div class="sec-box" id="sec_${n.id}" data-shown="0"></div>
+    </div>
+  `).join('');
+}
+
+function onSearchKey(e) {
+  if (!visible.length) return;
+  if (e.key === 'ArrowDown') { e.preventDefault(); focusIdx = (focusIdx + 1) % visible.length; renderResults(); }
+  else if (e.key === 'ArrowUp') { e.preventDefault(); focusIdx = focusIdx <= 0 ? visible.length - 1 : focusIdx - 1; renderResults(); }
+  else if (e.key === 'Enter' && visible[focusIdx]) {
+    e.preventDefault();
+    copyRow(visible[focusIdx].id, $('cp_' + visible[focusIdx].id));
+  }
+}
+
+async function toggleView(id) {
+  const box = $('sec_' + id);
+  const btn = $('eye_' + id);
+  if (!box) return;
+  if (box.getAttribute('data-shown') === '1') {
+    box.style.display = 'none'; box.textContent = ''; box.setAttribute('data-shown', '0');
+    if (btn) btn.textContent = '查看';
+    return;
+  }
+  const r = await api('/api/reveal/' + encodeURIComponent(id), { method: 'POST', body: '{}' });
+  const s = r.secret || {};
+  const lines = [];
+  if (s.username) lines.push('账号：' + s.username);
+  if (s.password || s.apiKey) lines.push('密码：' + (s.password || s.apiKey));
+  box.innerHTML = lines.map(esc).join('<br/>') || '(无明文密码)';
+  box.style.display = 'block'; box.setAttribute('data-shown', '1');
+  if (btn) btn.textContent = '隐藏';
+}
+
+async function copyRow(id, btn) {
+  const r = await api('/api/reveal/' + encodeURIComponent(id), { method: 'POST', body: '{}' });
+  const s = r.secret || {};
+  const parts = [];
+  if (s.username) parts.push('账号：' + s.username);
+  if (s.password || s.apiKey) parts.push('密码：' + (s.password || s.apiKey));
+  const ok = copyNative(parts.join('\n') || s.username || s.password || '');
+  if (ok && btn) {
+    btn.classList.add('copied');
+    btn.textContent = '已复制 ✓';
+    setTimeout(() => { btn.classList.remove('copied'); btn.textContent = '一键复制'; }, 1200);
+  }
+}
+
+function toggleVoice() {
+  if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphDictation) {
+    window.webkit.messageHandlers.keygraphDictation.postMessage(1);
+  }
+}
+window.onNativeSpeechState = (on) => {
+  $('btnVoice').textContent = on ? '停止语音' : '语音输入';
+  if (on) { $('impMsg').style.display = 'block'; $('impMsg').textContent = '🎙️ 正在聆听，请直接说话…'; }
+};
+window.onNativeSpeechText = (txt) => { if (txt) $('impText').value = txt; };
+window.onNativeSpeechError = (msg) => { $('impMsg').style.display = 'block'; $('impMsg').textContent = msg; };
+
+async function saveImport() {
+  const text = $('impText').value.trim();
+  if (!text) return;
+  const msg = $('impMsg');
+  msg.style.display = 'block';
+  msg.textContent = '正在识别并保存…';
+  try {
+    const firstLine = text.split(/\r?\n/)[0] || '';
+    if (/(url|username|password)/i.test(firstLine) && /,/.test(firstLine)) {
+      const r = await api('/api/browser-sync/import', { method: 'POST', body: JSON.stringify({ csv: text }) });
+      const s = r.summary || {};
+      msg.textContent = `导入完成：新增 ${s.created || 0} · 合并 ${s.merged || 0}`;
+    } else {
+      const r = await api('/api/smart/command', { method: 'POST', body: JSON.stringify({ text, mode: 'ingest' }) });
+      msg.textContent = String((r.result && r.result.answer) || '已保存');
+    }
+    $('impText').value = '';
+    await loadNodes();
+  } catch (e) { msg.textContent = '保存失败：' + e.message; }
+}
+
+function pickCsv(inp) {
+  const file = inp.files && inp.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => { $('impText').value = String(reader.result || ''); saveImport(); };
+  reader.readAsText(file, 'utf-8');
+  inp.value = '';
+}
+
+window.addEventListener('keydown', (e) => {
+  if (e.key === 'Escape') { e.preventDefault(); closeSpotlight(); }
+});
+
+boot().catch((e) => { $('results').innerHTML = `<div class="empty">${esc(e.message)}</div>`; });
+</script>
+</body>
+</html>

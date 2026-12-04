@@ -407,12 +407,15 @@ class KeyGraphVault {
       if (rec.secretBlobEnc) {
         try {
           const sec = decryptAESGCM(this.keys.secretKey, rec.secretBlobEnc);
-          username = String(sec.username || '');
+          username = String(sec.username || sec.email || sec.phone || '');
           if (username.toLowerCase().includes(q)) hit = true;
         } catch (e) {}
       }
-      // 手机号/尾号等只存脱敏信息时，退回匹配脱敏标识与备注
+      // 手机号/尾号等只存脱敏信息时，退回匹配脱敏标识、标题、域名与备注
       if (!hit && meta.identifierHint && String(meta.identifierHint).toLowerCase().includes(q)) hit = true;
+      if (!hit && meta.title && String(meta.title).toLowerCase().includes(q)) hit = true;
+      if (!hit && meta.domain && String(meta.domain).toLowerCase().includes(q)) hit = true;
+      if (!hit && meta.notes && String(meta.notes).toLowerCase().includes(q)) hit = true;
       if (!hit) continue;
       matches.push({
         id: rec.id,
@@ -425,8 +428,6 @@ class KeyGraphVault {
     }
     // 同账号的邮箱身份节点放最前，其余按标题排序
     matches.sort((a, b) => (a.kind === 'identity' ? -1 : 0) - (b.kind === 'identity' ? -1 : 0) || a.title.localeCompare(b.title));
-    this.appendAudit({ agentId: 'human_console', action: 'lookup_by_account', domainOrCmd: `${matches.length} 个结果`, decision: 'approved_human' });
-    this._persist();
     return { query: String(query).trim(), matches };
   }
 

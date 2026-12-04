@@ -6,6 +6,8 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('crypto');
+const { execFileSync } = require('child_process');
 
 function normalizeDomain(rawUrl) {
   const s = String(rawUrl || '').trim();
@@ -371,10 +373,130 @@ function syncAndDedupePasswords(vault, incomingEntries) {
   };
 }
 
+function decryptChromiumPassword(pwHex, aesKey, dbVersion) {
+  if (!pwHex) return '';
+  const buf = Buffer.from(pwHex, 'hex');
+  if (buf.length <= 3) return '';
+  const prefix = buf.subarray(0, 3).toString('ascii');
+  if (prefix !== 'v10' && prefix !== 'v11') {
+    return buf.toString('utf8');
+  }
+  const enc = buf.subarray(3);
+  if (!enc.length || enc.length % 16 !== 0) return '';
+  const iv = Buffer.alloc(16, 0x20);
+  const decipher = crypto.createDecipheriv('aes-128-cbc', aesKey, iv);
+  let dec = Buffer.concat([decipher.update(enc), decipher.final()]);
+  // Chromium DB version >= 24 在密文前附带 32 字节域名 SHA-256 摘要
+  if (Number(dbVersion || 0) >= 24 && dec.length >= 32) {
+    const sliced = dec.subarray(32).toString('utf8');
+    if (!/[\x00-\x08\x0b\x0c\x0e-\x1f]/.test(sliced)) return sliced;
+  }
+  return dec.toString('utf8');
+}
+
+// 直接通过 macOS 官方钥匙串授权读取本机 Chrome / Edge / Arc / Brave 已保存密码并去重同步
+function syncLocalChromiumBrowsers(vault) {
+  if (process.platform !== 'darwin') {
+    throw new Error('一键直连浏览器目前仅支持 macOS');
+  }
+  const appSupport = path.join(os.homedir(), 'Library', 'Application Support');
+  const browsers = [
+    { label: 'Chrome', baseDir: path.join(appSupport, 'Google', 'Chrome'), service: 'Chrome Safe Storage', account: 'Chrome' },
+    { label: 'Edge', baseDir: path.join(appSupport, 'Microsoft Edge'), service: 'Microsoft Edge Safe Storage', account: 'Microsoft Edge' },
+    { label: 'Arc', baseDir: path.join(appSupport, 'Arc', 'User Data'), service: 'Arc Safe Storage', account: 'Arc' },
+    { label: 'Brave', baseDir: path.join(appSupport, 'BraveSoftware', 'Brave-Browser'), service: 'Brave Safe Storage', account: 'Brave' },
+  ];
+
+  const entries = [];
+  const browsersScanned = [];
+  const deniedBrowsers = [];
+
+  for (const b of browsers) {
+    if (!fs.existsSync(b.baseDir)) continue;
+    let profileDirs = [];
+    try {
+      profileDirs = fs.readdirSync(b.baseDir)
+        .filter((d) => d === 'Default' || /^Profile\s+\d+$/i.test(d))
+        .map((d) => ({ name: d, dbPath: path.join(b.baseDir, d, 'Login Data') }))
+        .filter((p) => fs.existsSync(p.dbPath));
+    } catch (e) {
+      continue;
+    }
+    if (!profileDirs.length) continue;
+
+    let safePass = '';
+    try {
+      safePass = execFileSync('security', ['find-generic-password', '-w', '-s', b.service, '-a', b.account], {
+        encoding: 'utf8',
+        timeout: 35000,
+      }).trim();
+    } catch (e) {
+      deniedBrowsers.push(b.label);
+      continue;
+    }
+    if (!safePass) {
+      deniedBrowsers.push(b.label);
+      continue;
+    }
+
+    const aesKey = crypto.pbkdf2Sync(safePass, 'saltysalt', 1003, 16, 'sha1');
+    browsersScanned.push(b.label);
+
+    for (const prof of profileDirs) {
+      const tmpDb = path.join(os.tmpdir(), `kg-ld-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+      try {
+        fs.copyFileSync(prof.dbPath, tmpDb);
+        const rawJson = execFileSync('/usr/bin/sqlite3', [
+          '-json',
+          tmpDb,
+          "SELECT origin_url, username_value, hex(password_value) AS pw_hex, (SELECT value FROM meta WHERE key='version') AS db_ver FROM logins WHERE blacklisted_by_user = 0;",
+        ], { encoding: 'utf8', timeout: 15000, maxBuffer: 20 * 1024 * 1024 });
+        const rows = JSON.parse(rawJson || '[]');
+        for (const r of rows) {
+          const url = String(r.origin_url || '').trim();
+          const username = String(r.username_value || '').trim();
+          let password = '';
+          try {
+            password = decryptChromiumPassword(r.pw_hex, aesKey, r.db_ver);
+          } catch (e) {}
+          if (!url && !username) continue;
+          if (!username && !password) continue;
+          const domain = normalizeDomain(url);
+          entries.push({
+            url,
+            domain,
+            title: domain || url,
+            username,
+            password,
+            source: 'csv',
+            sourceDetail: `${b.label} (${prof.name})`,
+            updatedAt: Date.now(),
+          });
+        }
+      } catch (e) {
+        // 单个 profile 读取失败时跳过，不影响其他 profile
+      } finally {
+        try { if (fs.existsSync(tmpDb)) fs.unlinkSync(tmpDb); } catch (e) {}
+      }
+    }
+  }
+
+  const summary = entries.length
+    ? syncAndDedupePasswords(vault, entries)
+    : { scanned: 0, created: 0, merged: 0, autoLinked: 0, conflictsResolved: 0, blockedSkipped: 0, conflictDetails: [] };
+
+  return {
+    browsersScanned,
+    deniedBrowsers,
+    summary,
+  };
+}
+
 module.exports = {
   normalizeDomain,
   parseBrowserCsv,
   scanDownloadsForBrowserCsv,
   chooseBestPassword,
   syncAndDedupePasswords,
+  syncLocalChromiumBrowsers,
 };

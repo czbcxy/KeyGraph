@@ -2,6 +2,12 @@ import Cocoa
 import WebKit
 import Speech
 import AVFoundation
+import Carbon.HIToolbox
+
+class SpotlightPanel: NSPanel {
+    override var canBecomeKey: Bool { return true }
+    override var canBecomeMain: Bool { return false }
+}
 
 class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverDelegate, WKNavigationDelegate, WKUIDelegate, WKScriptMessageHandler {
     var window: NSWindow?
@@ -11,6 +17,12 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
     var statusItem: NSStatusItem!
     var popover: NSPopover!
     var popoverWebView: WKWebView?
+    var spotlightPanel: SpotlightPanel?
+    var spotlightWebView: WKWebView?
+    weak var activeSpeechWebView: WKWebView?
+    var searchHotKeyRef: EventHotKeyRef?
+    var importHotKeyRef: EventHotKeyRef?
+    var hotKeyHandlerRef: EventHandlerRef?
     var backendReady = false
     var forceQuitRequested = false
     var isMenuAuthPending = false
@@ -48,7 +60,16 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
         return out.isEmpty ? "/usr/local/bin/node" : out
     }
 
+    func cleanupStaleBackend() {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = ["-c", "lsof -ti :\(port) -ti :4188 | xargs kill -9 2>/dev/null || true"]
+        try? p.run()
+        p.waitUntilExit()
+    }
+
     func startEmbeddedBackend() {
+        cleanupStaleBackend()
         guard let resPath = Bundle.main.resourcePath else { return }
         let appDir = resPath + "/app"
         let nodePath = findNodeBinary()
@@ -291,25 +312,8 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
                 return
             }
 
-            let (_, pr) = fetchJson("/api/prefs")
-            let prefsDict = pr["prefs"] as? [String: Any]
-            let requireAuth = (prefsDict?["copyRequireAuth"] as? Bool) ?? true
-
-            if !requireAuth {
-                DispatchQueue.main.async { self.presentMenuPopover(authed: true) }
-                return
-            }
-
-            let (vCode, vObj) = fetchJson("/api/vault/verify", method: "POST", body: "{}")
-            if vCode == 200 {
-                DispatchQueue.main.async { self.presentMenuPopover(authed: true) }
-            } else {
-                let fallback = (vObj["fallbackPassword"] as? Bool) ?? false
-                let reason = (vObj["reason"] as? String) ?? ""
-                if fallback || reason == "unavailable" {
-                    DispatchQueue.main.async { self.presentMenuPopover(authed: false) }
-                }
-            }
+            // 已解锁时点击顶部小钥匙直接打开列表，不再二次验证密码
+            DispatchQueue.main.async { self.presentMenuPopover(authed: true) }
         }
     }
 
@@ -361,6 +365,9 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
         config.userContentController.add(self, name: "keygraphCopy")
         config.userContentController.add(self, name: "keygraphKeepAlive")
         config.userContentController.add(self, name: "keygraphDictation")
+        config.userContentController.add(self, name: "keygraphHotkeys")
+        config.userContentController.add(self, name: "keygraphCheckHotkey")
+        config.userContentController.add(self, name: "keygraphTestSpotlight")
         webView = WKWebView(frame: window!.contentView!.bounds, configuration: config)
         webView.autoresizingMask = [.width, .height]
         webView.navigationDelegate = self
@@ -378,6 +385,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
         }
         setupMainMenu()
         setupStatusItem()
+        registerGlobalHotkeys()
         startEmbeddedBackend()
         openMainWindow()
 
@@ -435,14 +443,156 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
         if message.name == "keygraphKeepAlive", let on = message.body as? Bool {
             keepAliveInBackground = on
         }
+        if message.name == "keygraphCloseSpotlight" {
+            DispatchQueue.main.async { self.closeSpotlightPanel() }
+        }
+        if message.name == "keygraphTestSpotlight", let tab = message.body as? String {
+            DispatchQueue.main.async { self.showSpotlightPanel(tab: tab) }
+        }
+        if message.name == "keygraphHotkeys", let dict = message.body as? [String: Any] {
+            let ud = UserDefaults.standard
+            if let en = dict["enabled"] as? Bool { ud.set(en, forKey: "kg_hk_enabled") }
+            if let sk = dict["searchKeyCode"] as? Int { ud.set(sk, forKey: "kg_hk_search_key") }
+            if let sm = dict["searchMods"] as? Int { ud.set(sm, forKey: "kg_hk_search_mods") }
+            if let ik = dict["importKeyCode"] as? Int { ud.set(ik, forKey: "kg_hk_import_key") }
+            if let im = dict["importMods"] as? Int { ud.set(im, forKey: "kg_hk_import_mods") }
+            DispatchQueue.main.async { self.registerGlobalHotkeys() }
+        }
+        if message.name == "keygraphCheckHotkey", let dict = message.body as? [String: Any] {
+            let target = (dict["target"] as? String) ?? "search"
+            let keyCode = UInt32((dict["keyCode"] as? Int) ?? 0)
+            let mods = UInt32((dict["mods"] as? Int) ?? 0)
+            DispatchQueue.main.async {
+                var probeRef: EventHotKeyRef?
+                let sig: OSType = 0x4B475042 // 'KGPB'
+                let ud = UserDefaults.standard
+                let curSearchKey = ud.object(forKey: "kg_hk_search_key") != nil ? UInt32(ud.integer(forKey: "kg_hk_search_key")) : UInt32(kVK_Space)
+                let curSearchMods = ud.object(forKey: "kg_hk_search_mods") != nil ? UInt32(ud.integer(forKey: "kg_hk_search_mods")) : UInt32(optionKey)
+                let curImportKey = ud.object(forKey: "kg_hk_import_key") != nil ? UInt32(ud.integer(forKey: "kg_hk_import_key")) : UInt32(kVK_ANSI_I)
+                let curImportMods = ud.object(forKey: "kg_hk_import_mods") != nil ? UInt32(ud.integer(forKey: "kg_hk_import_mods")) : UInt32(optionKey)
+
+                let isOwnSearch = (self.searchHotKeyRef != nil && keyCode == curSearchKey && mods == curSearchMods)
+                let isOwnImport = (self.importHotKeyRef != nil && keyCode == curImportKey && mods == curImportMods)
+                var ok = true
+                var status: OSStatus = noErr
+                if !isOwnSearch && !isOwnImport {
+                    status = RegisterEventHotKey(keyCode, mods, EventHotKeyID(signature: sig, id: 99), GetApplicationEventTarget(), 0, &probeRef)
+                    ok = (status == noErr)
+                    if let r = probeRef { UnregisterEventHotKey(r) }
+                }
+                self.webView?.evaluateJavaScript("window.onNativeHotkeyCheckResult && window.onNativeHotkeyCheckResult('\(target)', \(ok ? "true" : "false"), \(status))", completionHandler: nil)
+            }
+        }
         if message.name == "keygraphDictation" {
+            let senderWV = message.webView ?? self.webView
             DispatchQueue.main.async {
                 if self.isDictating {
                     self.stopNativeDictation()
                 } else {
+                    self.activeSpeechWebView = senderWV
                     self.startNativeDictation()
                 }
             }
+        }
+    }
+
+    // ==================== 全局快捷键 + macOS Spotlight 风格快捷呼出面板 ====================
+
+    func registerGlobalHotkeys() {
+        unregisterGlobalHotkeys()
+        let ud = UserDefaults.standard
+        let enabled = ud.object(forKey: "kg_hk_enabled") == nil ? true : ud.bool(forKey: "kg_hk_enabled")
+        if !enabled { return }
+
+        let searchKey = ud.object(forKey: "kg_hk_search_key") != nil ? UInt32(ud.integer(forKey: "kg_hk_search_key")) : UInt32(kVK_Space)
+        let searchMods = ud.object(forKey: "kg_hk_search_mods") != nil ? UInt32(ud.integer(forKey: "kg_hk_search_mods")) : UInt32(optionKey)
+        let importKey = ud.object(forKey: "kg_hk_import_key") != nil ? UInt32(ud.integer(forKey: "kg_hk_import_key")) : UInt32(kVK_ANSI_I)
+        let importMods = ud.object(forKey: "kg_hk_import_mods") != nil ? UInt32(ud.integer(forKey: "kg_hk_import_mods")) : UInt32(optionKey)
+
+        var eventType = EventTypeSpec(eventClass: OSType(kEventClassKeyboard), eventKind: UInt32(kEventHotKeyPressed))
+        let selfPtr = Unmanaged.passUnretained(self).toOpaque()
+        InstallEventHandler(GetApplicationEventTarget(), { (_, event, userData) -> OSStatus in
+            guard let ptr = userData, let ev = event else { return noErr }
+            let del = Unmanaged<AppDelegate>.fromOpaque(ptr).takeUnretainedValue()
+            var hkID = EventHotKeyID()
+            GetEventParameter(ev, EventParamName(kEventParamDirectObject), EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size, nil, &hkID)
+            DispatchQueue.main.async {
+                if hkID.id == 1 { del.toggleSpotlightPanel(tab: "search") }
+                else if hkID.id == 2 { del.toggleSpotlightPanel(tab: "import") }
+            }
+            return noErr
+        }, 1, &eventType, selfPtr, &hotKeyHandlerRef)
+
+        let sig: OSType = 0x4B47484B // 'KGHK'
+        let sStatus = RegisterEventHotKey(searchKey, searchMods, EventHotKeyID(signature: sig, id: 1), GetApplicationEventTarget(), 0, &searchHotKeyRef)
+        let iStatus = RegisterEventHotKey(importKey, importMods, EventHotKeyID(signature: sig, id: 2), GetApplicationEventTarget(), 0, &importHotKeyRef)
+        self.webView?.evaluateJavaScript("window.onNativeHotkeyRegisterResult && window.onNativeHotkeyRegisterResult(\(sStatus == noErr ? "true" : "false"), \(iStatus == noErr ? "true" : "false"), \(sStatus), \(iStatus))", completionHandler: nil)
+    }
+
+    func unregisterGlobalHotkeys() {
+        if let r = searchHotKeyRef { UnregisterEventHotKey(r); searchHotKeyRef = nil }
+        if let r = importHotKeyRef { UnregisterEventHotKey(r); importHotKeyRef = nil }
+        if let h = hotKeyHandlerRef { RemoveEventHandler(h); hotKeyHandlerRef = nil }
+    }
+
+    func ensureSpotlightPanel() {
+        if spotlightPanel != nil { return }
+        let w: CGFloat = 660
+        let h: CGFloat = 450
+        let panel = SpotlightPanel(
+            contentRect: NSRect(x: 0, y: 0, width: w, height: h),
+            styleMask: [.borderless, .nonactivatingPanel],
+            backing: .buffered,
+            defer: false
+        )
+        panel.level = .floating
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
+        panel.hasShadow = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.delegate = self
+
+        let config = WKWebViewConfiguration()
+        config.userContentController.add(self, name: "keygraphCopy")
+        config.userContentController.add(self, name: "keygraphCloseSpotlight")
+        config.userContentController.add(self, name: "keygraphDictation")
+        let wv = WKWebView(frame: NSRect(x: 0, y: 0, width: w, height: h), configuration: config)
+        wv.setValue(false, forKey: "drawsBackground")
+        wv.uiDelegate = self
+        panel.contentView = wv
+        spotlightWebView = wv
+        spotlightPanel = panel
+    }
+
+    func toggleSpotlightPanel(tab: String) {
+        if let p = spotlightPanel, p.isVisible {
+            closeSpotlightPanel()
+            return
+        }
+        showSpotlightPanel(tab: tab)
+    }
+
+    func showSpotlightPanel(tab: String) {
+        ensureSpotlightPanel()
+        guard let panel = spotlightPanel, let wv = spotlightWebView else { return }
+        let screenFrame = NSScreen.main?.visibleFrame ?? NSRect(x: 0, y: 0, width: 1440, height: 900)
+        let w: CGFloat = 660
+        let h: CGFloat = 450
+        let x = screenFrame.midX - w / 2
+        let y = screenFrame.maxY - h - max(70, screenFrame.height * 0.14)
+        panel.setFrame(NSRect(x: x, y: y, width: w, height: h), display: true)
+        wv.load(URLRequest(url: URL(string: "http://127.0.0.1:\(port)/spotlight?tab=\(tab)")!))
+        NSApp.activate(ignoringOtherApps: true)
+        panel.makeKeyAndOrderFront(nil)
+    }
+
+    func closeSpotlightPanel() {
+        spotlightPanel?.orderOut(nil)
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        if let p = notification.object as? SpotlightPanel, p == spotlightPanel {
+            closeSpotlightPanel()
         }
     }
 
@@ -456,21 +606,22 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
         recognitionTask?.cancel()
         recognitionRequest = nil
         recognitionTask = nil
-        webView?.evaluateJavaScript("window.onNativeSpeechState && window.onNativeSpeechState(false)", completionHandler: nil)
+        let targetWV = activeSpeechWebView ?? webView
+        targetWV?.evaluateJavaScript("window.onNativeSpeechState && window.onNativeSpeechState(false)", completionHandler: nil)
     }
 
     func startNativeDictation() {
         SFSpeechRecognizer.requestAuthorization { status in
             guard status == .authorized else {
                 DispatchQueue.main.async {
-                    self.webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('请在系统设置 → 隐私与安全性 → 语音识别 中允许 KeyGraph')", completionHandler: nil)
+                    (self.activeSpeechWebView ?? self.webView)?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('请在系统设置 → 隐私与安全性 → 语音识别 中允许 KeyGraph')", completionHandler: nil)
                 }
                 return
             }
             AVCaptureDevice.requestAccess(for: .audio) { granted in
                 guard granted else {
                     DispatchQueue.main.async {
-                        self.webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('请在系统设置 → 隐私与安全性 → 麦克风 中允许 KeyGraph')", completionHandler: nil)
+                        (self.activeSpeechWebView ?? self.webView)?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('请在系统设置 → 隐私与安全性 → 麦克风 中允许 KeyGraph')", completionHandler: nil)
                     }
                     return
                 }
@@ -484,7 +635,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
     func beginSpeechSession() {
         stopNativeDictation()
         guard let recognizer = speechRecognizer, recognizer.isAvailable else {
-            webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('系统语音识别服务暂不可用')", completionHandler: nil)
+            (activeSpeechWebView ?? webView)?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('系统语音识别服务暂不可用')", completionHandler: nil)
             return
         }
         let req = SFSpeechAudioBufferRecognitionRequest()
@@ -502,10 +653,10 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
             audioEngine.prepare()
             try audioEngine.start()
             isDictating = true
-            webView?.evaluateJavaScript("window.onNativeSpeechState && window.onNativeSpeechState(true)", completionHandler: nil)
+            (activeSpeechWebView ?? webView)?.evaluateJavaScript("window.onNativeSpeechState && window.onNativeSpeechState(true)", completionHandler: nil)
         } catch {
             stopNativeDictation()
-            webView?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('麦克风启动失败')", completionHandler: nil)
+            (activeSpeechWebView ?? webView)?.evaluateJavaScript("window.onNativeSpeechError && window.onNativeSpeechError('麦克风启动失败')", completionHandler: nil)
             return
         }
 
@@ -516,7 +667,7 @@ class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate, NSPopoverD
                 if let data = try? JSONSerialization.data(withJSONObject: [txt]),
                    let arrJson = String(data: data, encoding: .utf8) {
                     DispatchQueue.main.async {
-                        self.webView?.evaluateJavaScript("window.onNativeSpeechText && window.onNativeSpeechText(\(arrJson)[0], \(res.isFinal ? "true" : "false"))", completionHandler: nil)
+                        (self.activeSpeechWebView ?? self.webView)?.evaluateJavaScript("window.onNativeSpeechText && window.onNativeSpeechText(\(arrJson)[0], \(res.isFinal ? "true" : "false"))", completionHandler: nil)
                     }
                 }
                 if res.isFinal {

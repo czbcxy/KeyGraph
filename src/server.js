@@ -19,7 +19,7 @@ const {
 } = require('./core/nearby-sync');
 const { detectIntent, ingestSmartFragments, answerSmartQuery } = require('./core/smart-ai');
 const { AiLeaseManager } = require('./core/lease');
-const { parseBrowserCsv, scanDownloadsForBrowserCsv, syncAndDedupePasswords } = require('./core/browser-sync');
+const { parseBrowserCsv, scanDownloadsForBrowserCsv, syncAndDedupePasswords, syncLocalChromiumBrowsers } = require('./core/browser-sync');
 const { scanVaultForCleanup } = require('./core/ai-cleaner');
 const {
   saveKeychainCredentials,
@@ -128,6 +128,12 @@ function createKeyGraphServer(opts = {}) {
         res.end(html);
         return;
       }
+      if (req.method === 'GET' && (pathname === '/spotlight' || pathname === '/spotlight.html')) {
+        const html = fs.readFileSync(path.join(publicDir, 'spotlight.html'), 'utf8');
+        res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
+        res.end(html);
+        return;
+      }
 
       // 本机偏好设置（如「复制密码需二次验证」），持久化在金库同目录，不含机密
       const prefsPath = path.join(path.dirname(vaultPath), 'keygraph-prefs.json');
@@ -179,6 +185,62 @@ function createKeyGraphServer(opts = {}) {
           }
         } catch (e) {}
         return sendJson(res, 200, { ok: true, extensionPath: extDir, copied: process.platform === 'darwin' });
+      }
+
+      if (req.method === 'GET' && pathname === '/api/browsers/installed') {
+        const candidates = [
+          { id: 'chrome', name: 'Google Chrome', appName: 'Google Chrome', extUrl: 'chrome://extensions', paths: ['/Applications/Google Chrome.app', path.join(os.homedir(), 'Applications/Google Chrome.app')] },
+          { id: 'edge', name: 'Microsoft Edge', appName: 'Microsoft Edge', extUrl: 'edge://extensions', paths: ['/Applications/Microsoft Edge.app', path.join(os.homedir(), 'Applications/Microsoft Edge.app')] },
+          { id: 'arc', name: 'Arc', appName: 'Arc', extUrl: 'arc://extensions', paths: ['/Applications/Arc.app', path.join(os.homedir(), 'Applications/Arc.app')] },
+          { id: 'brave', name: 'Brave Browser', appName: 'Brave Browser', extUrl: 'brave://extensions', paths: ['/Applications/Brave Browser.app', path.join(os.homedir(), 'Applications/Brave Browser.app')] },
+          { id: 'chromium', name: 'Chromium', appName: 'Chromium', extUrl: 'chrome://extensions', paths: ['/Applications/Chromium.app', path.join(os.homedir(), 'Applications/Chromium.app')] },
+        ];
+        const installed = candidates
+          .map((b) => {
+            const foundPath = b.paths.find((p) => fs.existsSync(p));
+            return foundPath ? { id: b.id, name: b.name, extUrl: b.extUrl, appPath: foundPath } : null;
+          })
+          .filter(Boolean);
+        return sendJson(res, 200, { ok: true, browsers: installed });
+      }
+
+      if (req.method === 'POST' && pathname === '/api/extension/install-open') {
+        const body = await readBody(req);
+        const browserMap = {
+          chrome: { name: 'Google Chrome', appName: 'Google Chrome', extUrl: 'chrome://extensions', paths: ['/Applications/Google Chrome.app', path.join(os.homedir(), 'Applications/Google Chrome.app')] },
+          edge: { name: 'Microsoft Edge', appName: 'Microsoft Edge', extUrl: 'edge://extensions', paths: ['/Applications/Microsoft Edge.app', path.join(os.homedir(), 'Applications/Microsoft Edge.app')] },
+          arc: { name: 'Arc', appName: 'Arc', extUrl: 'arc://extensions', paths: ['/Applications/Arc.app', path.join(os.homedir(), 'Applications/Arc.app')] },
+          brave: { name: 'Brave Browser', appName: 'Brave Browser', extUrl: 'brave://extensions', paths: ['/Applications/Brave Browser.app', path.join(os.homedir(), 'Applications/Brave Browser.app')] },
+          chromium: { name: 'Chromium', appName: 'Chromium', extUrl: 'chrome://extensions', paths: ['/Applications/Chromium.app', path.join(os.homedir(), 'Applications/Chromium.app')] },
+        };
+        const target = browserMap[String(body.browserId || '')];
+        if (!target) return sendJson(res, 400, { ok: false, error: '不支持的浏览器类型' });
+        const appPath = target.paths.find((p) => fs.existsSync(p));
+        if (!appPath) return sendJson(res, 404, { ok: false, error: `未在本机检测到 ${target.name}` });
+        try {
+          if (process.platform === 'darwin') {
+            try { execFileSync('pbcopy', [], { input: target.extUrl }); } catch (e) {}
+            let tabOpened = false;
+            // 优先通过 AppleScript 在已运行的浏览器中直接新建扩展页标签
+            try {
+              const script = [
+                `tell application "${target.appName}"`,
+                '  activate',
+                '  if (count of windows) = 0 then make new window',
+                `  make new tab at end of tabs of front window with properties {URL:"${target.extUrl}"}`,
+                'end tell',
+              ].join('\n');
+              execFileSync('osascript', ['-e', script], { timeout: 4000 });
+              tabOpened = true;
+            } catch (e) {}
+            if (!tabOpened) {
+              spawn('open', ['-a', appPath, '--args', target.extUrl], { detached: true, stdio: 'ignore' }).unref();
+            }
+            // 用 open -R 选中 extension 文件夹本身，方便直接整包拖入浏览器扩展页
+            spawn('open', ['-R', extDir], { detached: true, stdio: 'ignore' }).unref();
+          }
+        } catch (e) {}
+        return sendJson(res, 200, { ok: true, browserName: target.name, extUrl: target.extUrl, extensionPath: extDir });
       }
 
       if (req.method === 'GET' && pathname === '/api/extension/download') {
@@ -385,7 +447,8 @@ function createKeyGraphServer(opts = {}) {
 
       // 内置 AI 模型配置（加密保存在本地金库）
       if (req.method === 'GET' && pathname === '/api/ai/config') {
-        return sendJson(res, 200, { ok: true, config: vault.getAiConfig(true) });
+        const unmask = urlObj.searchParams.get('unmask') === '1';
+        return sendJson(res, 200, { ok: true, config: vault.getAiConfig(!unmask) });
       }
       if (req.method === 'POST' && pathname === '/api/ai/config') {
         const body = await readBody(req);
@@ -475,6 +538,16 @@ function createKeyGraphServer(opts = {}) {
       // 检测 ~/Downloads 中最近导出的 Chrome / Safari / Edge 密码 CSV
       if (req.method === 'GET' && pathname === '/api/browser-sync/detect') {
         return sendJson(res, 200, { ok: true, files: scanDownloadsForBrowserCsv() });
+      }
+
+      // 一键直连读取本机 Chrome / Edge / Arc / Brave 已保存密码（通过系统钥匙串授权）
+      if (req.method === 'POST' && pathname === '/api/browser-sync/local') {
+        try {
+          const out = syncLocalChromiumBrowsers(vault);
+          return sendJson(res, 200, { ok: true, ...out });
+        } catch (e) {
+          return sendJson(res, 400, { ok: false, error: e.message || '读取本地浏览器失败' });
+        }
       }
 
       // 一键同步浏览器密码（支持：自动读取下载目录CSV / 粘贴CSV / Chrome插件实测登录实时同步）+ AI 多密码冲突裁决

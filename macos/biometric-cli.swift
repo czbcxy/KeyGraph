@@ -68,7 +68,9 @@ if evalSuccess {
         emit(false, reason: "fallback_password", code: code, message: msg)
     case LAError.userCancel.rawValue, LAError.systemCancel.rawValue, LAError.appCancel.rawValue:
         emit(false, reason: "cancelled", code: code, message: msg)
-    default:
+    case LAError.biometryNotAvailable.rawValue, LAError.biometryNotEnrolled.rawValue, LAError.passcodeNotSet.rawValue:
         emit(false, reason: "unavailable", code: code, message: msg)
+    default:
+        emit(false, reason: "error", code: code, message: msg)
     }
 }

@@ -15,7 +15,7 @@ mkdir -p "$APP_BUNDLE/Contents/MacOS" "$APP_BUNDLE/Contents/Resources/app"
 
 echo "==> 2. 编译原生 Swift WKWebView + Touch ID 应用壳 (arm64, 兼容 macOS 13.0+)..."
 swiftc -O -target arm64-apple-macosx13.0 "$ROOT_DIR/macos/KeyGraphApp.swift" \
-  -framework Cocoa -framework WebKit -framework LocalAuthentication -framework Speech -framework AVFoundation \
+  -framework Cocoa -framework WebKit -framework LocalAuthentication -framework Speech -framework AVFoundation -framework Carbon \
   -o "$APP_BUNDLE/Contents/MacOS/KeyGraph"
 
 swiftc -O -target arm64-apple-macosx13.0 "$ROOT_DIR/macos/biometric-cli.swift" \
@@ -47,6 +47,7 @@ cat > "$APP_BUNDLE/Contents/Info.plist" <<'PLIST'
   <dict>
     <key>NSAllowsLocalNetworking</key><true/>
   </dict>
+  <key>NSAppleEventsUsageDescription</key><string>KeyGraph 需要自动在浏览器中打开扩展安装页面。</string>
 </dict>
 </plist>
 PLIST

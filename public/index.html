@@ -1033,6 +1033,13 @@
             </span>
             <span class="tag ok" id="sidebarMaskPill">已开启</span>
           </button>
+          <button class="nav-item" onclick="openHotkeyModal()">
+            <span class="nav-left">
+              <svg class="ico" viewBox="0 0 24 24"><rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M8 14h8"/></svg>
+              <span>全局快捷键</span>
+            </span>
+            <span class="tag ok" id="sidebarHotkeyPill">⌥ Space</span>
+          </button>
         </div>
         <button class="nav-item" title="悬停展开功能中心" onclick="document.getElementById('featureWrap').classList.toggle('open')">
           <span class="nav-left">
@@ -1116,69 +1123,36 @@
       </div>
     </div>
 
-    <!-- 视图 2：极简添加与导入（零弹窗 · 拖放即导 · 三秒快填） -->
+    <!-- 视图 2：添加与导入（与简洁版保持完全一致） -->
     <div class="ingest-view" id="ingestPage">
-      <div class="ingest-wrap">
+      <div class="ingest-wrap" style="max-width:680px;">
         <div>
           <div class="ingest-title">添加与导入</div>
-          <p class="muted" style="margin-top:4px;">填一行直接存、拖入浏览器 CSV 松手即导，或直接粘贴备忘录文字。黑名单网址自动跳过，常用网站自动补全中文名。</p>
+          <p class="muted" style="margin-top:4px;">拖入浏览器 CSV 松手即导、粘贴备忘录文字或语音录入，也可一键同步浏览器密码或安装插件自动收集。</p>
         </div>
 
-        <!-- 1. 三秒快填一行 -->
-        <div class="quick-add-row">
-          <input id="qaSite" placeholder="网站或名称（如 bilibili.com）" onkeydown="if(event.key==='Enter') submitQuickAdd()" />
-          <input id="qaUser" placeholder="账号 / 邮箱 / 手机号" onkeydown="if(event.key==='Enter') submitQuickAdd()" />
-          <input id="qaPass" type="text" placeholder="密码（可选）" onkeydown="if(event.key==='Enter') submitQuickAdd()" />
-          <button class="btn primary" onclick="submitQuickAdd()">+ 添加</button>
-        </div>
-
-        <!-- 2. 拖入 CSV 文件 / 粘贴备忘录或 CSV 文本 -->
         <div class="composer" id="dropComposer"
              ondragover="event.preventDefault();this.classList.add('dragover')"
              ondragleave="this.classList.remove('dragover')"
              ondrop="handleIngestDrop(event)">
           <textarea id="ingestInput" rows="4" style="min-height:92px;" placeholder="把 Chrome / Safari / Edge 导出的 .csv 文件直接拖到这里，&#10;或者直接粘贴 CSV 内容 / 一段随口记的账号信息…"></textarea>
-          <div class="composer-foot">
-            <div style="display:flex;gap:8px;align-items:center;">
+          <div class="composer-foot" style="flex-wrap:wrap;gap:10px;">
+            <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
               <input type="file" id="csvFilePicker" accept=".csv,.txt" style="display:none;" onchange="handleCsvFilePick(this)" />
               <button class="btn sm" onclick="document.getElementById('csvFilePicker').click()">选择 CSV 文件</button>
-              <span class="muted">支持拖放文件，粘贴 CSV 自动批量识别</span>
+              <button class="btn sm" onclick="syncBrowserPasswordsOneClick()" title="自动读取本机浏览器已保存密码并一键去重导入">一键同步浏览器密码</button>
+              <button class="btn sm" onclick="openBrowserInstallPicker()" title="选择本机已安装浏览器并自动跳转安装收集插件">一键安装浏览器插件</button>
             </div>
             <div style="display:flex;gap:8px;align-items:center;">
-              <button class="btn sm" id="btnProAiConfig" onclick="openAiModelModal()" title="配置大模型 API 用于自然语言/语音智能入库解析">AI 解析配置</button>
               <button class="btn" onclick="startVoice('ingest')">语音输入</button>
               <button class="btn primary" onclick="runIngest()">识别并保存</button>
             </div>
           </div>
+          <div style="font-size:11.5px;color:var(--muted);line-height:1.65;padding-top:10px;margin-top:10px;border-top:1px dashed var(--border);">
+            <div>• <b>一键同步浏览器密码</b>：直接读取本机 Chrome / Edge / Arc / Brave 中已保存的账号密码并去重入库（需在系统弹窗点「允许」）。</div>
+            <div>• <b>一键安装浏览器插件</b>：安装后平时在网页登录或修改密码时自动同步收集，并支持网页一键自动填充。</div>
+          </div>
           <div class="answer-banner" id="ingestResultBox" style="margin-top:12px;"></div>
-        </div>
-
-        <!-- 3. 浏览器免弹窗直连卡片 -->
-        <div class="ingest-cards">
-          <div class="feature-tile">
-            <div>
-              <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
-                <h3 style="font-size:14.5px;font-weight:600;">浏览器密码一键导入</h3>
-                <button class="btn ghost sm" onclick="detectInlineCsv()" style="padding:2px 8px;">刷新扫描</button>
-              </div>
-              <div id="inlineCsvList" class="muted">正在检查下载目录中的导出文件…</div>
-              <label style="display:flex;align-items:center;gap:6px;margin-top:8px;font-size:12px;color:#b45309;cursor:pointer;">
-                <input type="checkbox" id="chkInlineShred" checked style="width:auto;" /> 导入后自动粉碎原明文 CSV
-              </label>
-            </div>
-            <button class="btn sm" style="justify-content:center;" onclick="copyToClipboard('chrome://password-manager/settings').then(()=>showToast('已复制 Chrome 导出地址，去浏览器粘贴打开即可'))">复制 Chrome 密码导出地址</button>
-          </div>
-
-          <div class="feature-tile">
-            <div>
-              <h3 style="font-size:14.5px;font-weight:600;margin-bottom:6px;">浏览器插件自动收集</h3>
-              <p class="muted">装好后平时登录网站自动同步并标明来源；打开扩展页开启「开发者模式」后把文件夹拖进去即可。</p>
-            </div>
-            <div style="display:flex;gap:8px;">
-              <button class="btn primary sm" style="flex:1;justify-content:center;" onclick="oneClickOpenExtFolder().then(()=>showToast('已打开扩展文件夹'))">打开扩展文件夹</button>
-              <button class="btn sm" onclick="copyToClipboard('chrome://extensions').then(()=>showToast('已复制 chrome://extensions'))">复制扩展页地址</button>
-            </div>
-          </div>
         </div>
       </div>
     </div>
@@ -1248,15 +1222,8 @@
     </div>
 
     <!-- Lite 导入面板 -->
-    <div id="liteImportPane" style="display:none;">
+    <div id="liteImportPane" style="display:none;flex:1;min-height:0;overflow-y:auto;padding-bottom:14px;">
       <div class="lite-import-card">
-        <div class="lite-quick-row">
-          <input id="liteQaSite" placeholder="网站或名称（如 bilibili.com）" onkeydown="if(event.key==='Enter') submitLiteQuickAdd()" />
-          <input id="liteQaUser" placeholder="账号 / 邮箱 / 手机号" onkeydown="if(event.key==='Enter') submitLiteQuickAdd()" />
-          <input id="liteQaPass" type="text" placeholder="密码（可选）" onkeydown="if(event.key==='Enter') submitLiteQuickAdd()" />
-          <button class="btn primary" onclick="submitLiteQuickAdd()">+ 保存</button>
-        </div>
-
         <div class="lite-drop-zone" id="liteDropZone"
              ondragover="event.preventDefault();this.classList.add('dragover')"
              ondragleave="this.classList.remove('dragover')"
@@ -1265,16 +1232,21 @@
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-          <div style="display:flex;align-items:center;gap:8px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
             <input type="file" id="liteCsvPicker" accept=".csv,.txt" style="display:none;" onchange="handleLiteCsvPick(this)" />
             <button class="btn sm" onclick="document.getElementById('liteCsvPicker').click()">选择 CSV 文件</button>
-            <span class="muted" style="font-size:12px;">支持拖放与批量识别</span>
+            <button class="btn sm" id="btnLiteBrowserSync" onclick="syncBrowserPasswordsOneClick()" title="自动读取本机浏览器已保存密码并一键去重导入">一键同步浏览器密码</button>
+            <button class="btn sm" onclick="openBrowserInstallPicker()" title="选择本机已安装浏览器并自动跳转安装收集插件">一键安装浏览器插件</button>
           </div>
           <div style="display:flex;align-items:center;gap:8px;">
-            <button class="btn sm" id="btnLiteAiConfig" onclick="openAiModelModal()" title="配置 AI 大模型解析语音和随口记">AI 解析配置</button>
             <button class="btn" id="btnLiteVoice" onclick="startVoice('lite')">语音输入</button>
             <button class="btn primary" onclick="runLiteIngest()">识别并保存</button>
           </div>
+        </div>
+
+        <div style="font-size:11.5px;color:var(--muted);line-height:1.65;padding-top:8px;border-top:1px dashed var(--border);">
+          <div>• <b>一键同步浏览器密码</b>：直接读取本机 Chrome / Edge / Arc / Brave 中已保存的账号密码并去重入库（需在系统弹窗点「允许」）。</div>
+          <div>• <b>一键安装浏览器插件</b>：安装后平时在网页登录或修改密码时自动同步收集，并支持网页一键自动填充。</div>
         </div>
 
         <div class="answer-banner" id="liteIngestResult" style="margin-top:2px;"></div>
@@ -1287,6 +1259,67 @@
   <svg class="ico lg" style="width:36px;height:36px;" viewBox="0 0 24 24"><path d="M12 15V3"/><path d="m7 8 5-5 5 5"/><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/></svg>
   <div style="font-size:16px;font-weight:700;">松手立即导入到灵钥</div>
   <div style="font-size:12.5px;color:var(--muted);">支持 Chrome / Safari / Edge 导出的 CSV 或账号文本</div>
+</div>
+
+<!-- 浏览器选择安装弹窗 -->
+<div class="modal-mask" id="browserPickModal" style="z-index:255;">
+  <div class="modal-card" style="width:420px;">
+    <h2>选择要安装的浏览器</h2>
+    <p class="muted" style="margin-bottom:12px;">点击下方已安装的浏览器，将自动为您打开扩展管理页并定位插件文件夹，拖入即可启用自动收集。</p>
+    <div id="browserPickList" style="display:flex;flex-direction:column;gap:8px;margin-bottom:12px;"></div>
+    <div style="display:flex;justify-content:flex-end;">
+      <button type="button" class="btn" onclick="document.getElementById('browserPickModal').style.display='none'">取消</button>
+    </div>
+  </div>
+</div>
+
+<!-- 全局快捷键设置弹窗 -->
+<div class="modal-mask" id="hotkeyModal" style="z-index:256;">
+  <div class="modal-card" style="width:480px;">
+    <h2>全局快捷键（类比 macOS 聚焦搜索）</h2>
+    <p class="muted" style="margin-bottom:12px;">无论当前处于哪个应用或是否隐藏主窗口，按下全局快捷键即可在屏幕中央快速呼出悬浮搜索框或录入框，按 Esc 关闭。</p>
+
+    <div class="field">
+      <label style="display:flex;align-items:center;gap:8px;cursor:pointer;color:var(--text);">
+        <input type="checkbox" id="hkEnabled" style="width:auto;" checked onchange="validateAllHotkeys()" /> 启用全局快捷键呼出
+      </label>
+    </div>
+
+    <div class="field">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <label style="margin:0;">快速呼出搜索框</label>
+        <button type="button" class="btn ghost sm" onclick="testSpotlightHotkey('search')">立即测试呼出</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:7px;">
+        <button type="button" class="btn" id="hkSearchRecBtn" onclick="startHotkeyRecord('search')" style="flex:1;justify-content:space-between;">
+          <span id="hkSearchLabel" style="font-weight:700;color:var(--text);">⌥ Space</span>
+          <span class="muted" style="font-size:11.5px;">点击自定义录入</span>
+        </button>
+      </div>
+      <div class="chips" id="hkSearchChips"></div>
+    </div>
+
+    <div class="field">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+        <label style="margin:0;">快速呼出导入/录入框</label>
+        <button type="button" class="btn ghost sm" onclick="testSpotlightHotkey('import')">立即测试呼出</button>
+      </div>
+      <div style="display:flex;gap:8px;align-items:center;margin-bottom:7px;">
+        <button type="button" class="btn" id="hkImportRecBtn" onclick="startHotkeyRecord('import')" style="flex:1;justify-content:space-between;">
+          <span id="hkImportLabel" style="font-weight:700;color:var(--text);">⌥ I</span>
+          <span class="muted" style="font-size:11.5px;">点击自定义录入</span>
+        </button>
+      </div>
+      <div class="chips" id="hkImportChips"></div>
+    </div>
+
+    <div id="hkConflictMsg" style="font-size:12px;line-height:1.5;min-height:20px;padding:7px 10px;border-radius:9px;background:var(--surface-subtle);border:1px solid var(--border);color:var(--muted);"></div>
+
+    <div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px;">
+      <button type="button" class="btn" onclick="closeHotkeyModal()">取消</button>
+      <button type="button" class="btn primary" id="btnSaveHotkeys" onclick="saveHotkeySettings()">保存并立即生效</button>
+    </div>
+  </div>
 </div>
 
 <!-- 通用优雅提示/确认弹窗 -->
@@ -1456,7 +1489,13 @@
     </div>
     <div class="field">
       <label>API Key</label>
-      <input type="password" id="aiCfgApiKey" placeholder="输入 sk-...（本地 Ollama 可留空）" />
+      <div style="position:relative;display:flex;align-items:center;">
+        <input type="password" id="aiCfgApiKey" placeholder="输入 sk-...（本地 Ollama 可留空）" style="padding-right:38px;" />
+        <button type="button" id="btnAiKeyEye" onclick="toggleAiKeyVisibility()" title="显示 / 隐藏 API Key"
+                style="position:absolute;right:8px;border:none;background:transparent;color:var(--muted);cursor:pointer;padding:4px;display:inline-flex;align-items:center;justify-content:center;">
+          <svg class="ico sm" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+        </button>
+      </div>
     </div>
 
     <div id="aiCfgMsg" class="muted" style="min-height:18px;margin-bottom:10px;"></div>
@@ -1557,8 +1596,9 @@ function switchLiteTab(tab) {
   document.getElementById('liteSearchPane').style.display = liteTab === 'search' ? 'flex' : 'none';
   document.getElementById('liteImportPane').style.display = liteTab === 'import' ? 'block' : 'none';
   updateLiteLayoutState();
+  if (liteTab === 'import') detectInlineCsv();
   setTimeout(() => {
-    const target = document.getElementById(liteTab === 'search' ? 'liteSearchInput' : 'liteQaSite');
+    const target = document.getElementById(liteTab === 'search' ? 'liteSearchInput' : 'liteIngestInput');
     if (target) target.focus();
   }, 80);
 }
@@ -1772,6 +1812,123 @@ function runLiteIngest() {
   return runIngest(true);
 }
 
+async function openBrowserInstallPicker() {
+  const modal = document.getElementById('browserPickModal');
+  const list = document.getElementById('browserPickList');
+  if (!modal || !list) return;
+  list.innerHTML = '<div class="muted" style="padding:12px 0;text-align:center;">正在扫描本机已安装的浏览器…</div>';
+  modal.style.display = 'flex';
+  try {
+    const r = await api('/api/browsers/installed');
+    const browsers = r.browsers || [];
+    if (!browsers.length) {
+      list.innerHTML = `
+        <div class="muted" style="padding:10px 0;line-height:1.6;">
+          未检测到 Chrome / Edge / Arc / Brave 浏览器。<br/>您也可以直接打开扩展文件夹手动拖入任意 Chromium 内核浏览器。
+        </div>
+        <button class="btn primary" style="justify-content:center;" onclick="oneClickOpenExtFolder().then(()=>{document.getElementById('browserPickModal').style.display='none';showToast('已打开扩展文件夹');})">打开扩展文件夹</button>`;
+      return;
+    }
+    list.innerHTML = browsers.map((b) => `
+      <button type="button" class="btn" style="justify-content:space-between;padding:11px 14px;border-radius:12px;" onclick="installExtensionForBrowser('${escHtml(b.id)}')">
+        <span style="display:flex;align-items:center;gap:10px;font-weight:600;color:var(--text);">
+          <span class="monogram" style="width:26px;height:26px;font-size:12px;background:${avatarStyle(b.name)};">${escHtml(b.name[0])}</span>
+          <span>${escHtml(b.name)}</span>
+        </span>
+        <span class="tag ok">确认跳转安装 →</span>
+      </button>
+    `).join('');
+  } catch (e) {
+    list.innerHTML = `<div class="muted" style="color:var(--danger);">扫描失败：${escHtml(e.message)}</div>`;
+  }
+}
+
+async function installExtensionForBrowser(browserId) {
+  const modal = document.getElementById('browserPickModal');
+  const isLite = uiMode === 'lite';
+  const box = document.getElementById(isLite ? 'liteIngestResult' : 'ingestResultBox');
+  try {
+    const r = await api('/api/extension/install-open', {
+      method: 'POST',
+      body: JSON.stringify({ browserId }),
+    });
+    if (modal) modal.style.display = 'none';
+    if (box) {
+      box.style.display = 'block';
+      box.textContent = `✅ 已打开 ${r.browserName} 扩展管理页（${r.extUrl} 已复制）并选中了 extension 插件文件夹：开启右上角「开发者模式」后，把选中的 extension 文件夹直接拖进浏览器页面即可完成安装！`;
+    }
+    showToast(`已跳转至 ${r.browserName} 扩展页`);
+  } catch (e) {
+    showToast('打开失败：' + e.message);
+  }
+}
+
+async function syncBrowserPasswordsOneClick() {
+  const isLite = uiMode === 'lite';
+  const box = document.getElementById(isLite ? 'liteIngestResult' : 'ingestResultBox');
+  const btn = document.getElementById('btnLiteBrowserSync');
+  if (!box) return;
+  box.style.display = 'block';
+  box.textContent = '正在直连读取本机 Chrome / Edge / Arc 已保存密码（如系统弹出钥匙串授权请点「允许」）…';
+  if (btn) btn.disabled = true;
+  try {
+    const localRes = await api('/api/browser-sync/local', { method: 'POST', body: '{}' });
+    const browsers = localRes.browsersScanned || [];
+    const denied = localRes.deniedBrowsers || [];
+    const s = localRes.summary || {};
+
+    if (browsers.length && (s.scanned || 0) > 0) {
+      let txt = `✅ 已直接同步 ${browsers.join(' / ')}：扫描 ${s.scanned} 条 → 新增 ${s.created} · 合并 ${s.merged} · 关联邮箱 ${s.autoLinked || 0}`;
+      if (s.blockedSkipped > 0) txt += ` · 黑名单跳过 ${s.blockedSkipped} 条`;
+      if (denied.length) txt += `（${denied.join('/')} 未授权已跳过）`;
+      box.textContent = txt;
+      showToast(`已同步 ${browsers.join('/')}：新增 ${s.created} / 合并 ${s.merged}`);
+      await refreshAll();
+      return;
+    }
+
+    // 若未授权钥匙串或未检测到 Chromium 数据，继续检查下载目录中是否已有 CSV
+    const det = await api('/api/browser-sync/detect');
+    const files = det.files || [];
+    if (files.length) {
+      let totalScanned = 0, totalCreated = 0, totalMerged = 0, totalBlocked = 0;
+      for (const f of files) {
+        const r = await api('/api/browser-sync/import', {
+          method: 'POST',
+          body: JSON.stringify({ filePath: f.fullPath, shredAfterImport: true }),
+        });
+        const fsSum = r.summary || {};
+        totalScanned += fsSum.scanned || 0;
+        totalCreated += fsSum.created || 0;
+        totalMerged += fsSum.merged || 0;
+        totalBlocked += fsSum.blockedSkipped || 0;
+      }
+      let txt = `✅ 已导入 ${files.length} 个浏览器 CSV：扫描 ${totalScanned} 条 → 新增 ${totalCreated} · 合并 ${totalMerged}`;
+      if (totalBlocked > 0) txt += ` · 黑名单跳过 ${totalBlocked} 条`;
+      box.textContent = txt;
+      showToast(`浏览器密码同步完成（新增 ${totalCreated} / 合并 ${totalMerged}）`);
+      await refreshAll();
+      return;
+    }
+
+    const denyTip = denied.length
+      ? `您刚刚取消了 ${denied.join(' / ')} 的系统钥匙串授权，请在弹窗中点击「允许」即可自动同步；`
+      : '未检测到本机 Chrome / Edge / Arc 已保存的密码库；';
+    box.innerHTML = `
+      <div style="line-height:1.65;">
+        <div>${escHtml(denyTip)}也可以安装浏览器自动收集插件或手动导出 CSV。</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <button class="btn primary sm" onclick="oneClickOpenExtFolder().then(()=>showToast('已打开扩展文件夹，拖入浏览器扩展页即可自动同步'))">安装自动收集插件</button>
+          <button class="btn sm" onclick="copyToClipboard('chrome://password-manager/settings').then(()=>showToast('已复制 chrome://password-manager/settings'))">复制 Chrome 导出页地址</button>
+        </div>
+      </div>`;
+  } catch (e) {
+    box.textContent = '同步失败：' + e.message;
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+}
+
 const BASE_CATEGORIES = [
   { id: 'dev',      color: '#0d9488', label: '开发与云' },
   { id: 'ai',       color: '#3b82f6', label: '效率工具' },
@@ -1934,8 +2091,7 @@ function getFilteredNodes() {
   const nodes = fullData.graph.nodes || [];
   const byTimeDesc = (a, b) => (b.updatedAt || b.createdAt || 0) - (a.updatedAt || a.createdAt || 0);
   if (q) {
-    const pool = activeCat === 'identity' ? nodes.filter((n) => n.kind === 'identity') : nodes;
-    return pool.filter((n) => `${n.title} ${n.identifierHint} ${n.fullUsername || ''} ${n.domain} ${n.notes}`.toLowerCase().includes(q) || searchHitIds.has(n.id)).sort(byTimeDesc);
+    return nodes.filter((n) => `${n.title} ${n.identifierHint} ${n.fullUsername || ''} ${n.domain} ${n.notes}`.toLowerCase().includes(q) || searchHitIds.has(n.id)).sort(byTimeDesc);
   }
   if (activeCat === 'recent') return recentNodes();
   if (activeCat === 'identity') {
@@ -3168,31 +3324,34 @@ function handleCsvFilePick(input) {
 }
 
 async function detectInlineCsv() {
-  const box = document.getElementById('inlineCsvList');
-  if (!box) return;
+  const boxes = ['inlineCsvList', 'liteInlineCsvList']
+    .map((id) => document.getElementById(id))
+    .filter(Boolean);
+  if (!boxes.length) return;
   try {
     const r = await api('/api/browser-sync/detect');
-    if (!r.files || !r.files.length) {
-      box.innerHTML = '暂未在「下载」目录检测到导出的 CSV。可直接拖入文件到上方区域，或先去浏览器导出。';
-      return;
-    }
-    box.innerHTML = r.files.map((f) => `
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:6px 9px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:8px;">
-        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;" title="${escHtml(f.name)}">${escHtml(f.name)}</span>
-        <button class="btn success sm" onclick="importInlineFile('${f.fullPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')">一键导入</button>
-      </div>
-    `).join('');
+    const html = (!r.files || !r.files.length)
+      ? '暂未在「下载」目录检测到导出的 CSV。可直接拖入文件到上方区域，或先去浏览器导出。'
+      : r.files.map((f) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-top:6px;padding:6px 9px;background:var(--surface-subtle);border:1px solid var(--border);border-radius:8px;">
+            <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:190px;" title="${escHtml(f.name)}">${escHtml(f.name)}</span>
+            <button class="btn success sm" onclick="importInlineFile('${f.fullPath.replace(/\\/g, '\\\\').replace(/'/g, "\\'")}')">一键导入</button>
+          </div>
+        `).join('');
+    for (const box of boxes) box.innerHTML = html;
   } catch (e) {
-    box.textContent = '扫描失败';
+    for (const box of boxes) box.textContent = '扫描失败';
   }
 }
 
 async function importInlineFile(filePath) {
-  const box = document.getElementById('ingestResultBox');
+  const isLite = uiMode === 'lite';
+  const box = document.getElementById(isLite ? 'liteIngestResult' : 'ingestResultBox');
+  const shredEl = document.getElementById(isLite ? 'liteChkInlineShred' : 'chkInlineShred');
   box.style.display = 'block';
   box.textContent = '正在导入并自动补全网站名…';
   try {
-    const shred = document.getElementById('chkInlineShred').checked;
+    const shred = shredEl ? shredEl.checked : true;
     const r = await api('/api/browser-sync/import', { method: 'POST', body: JSON.stringify({ filePath, shredAfterImport: shred }) });
     const s = r.summary;
     let txt = `导入完成：扫描 ${s.scanned} 条 → 新增 ${s.created} · 合并 ${s.merged}`;
@@ -3532,6 +3691,10 @@ function updateAiBadges(cfg) {
 
 async function openAiModelModal() {
   document.getElementById('aiCfgMsg').textContent = '';
+  const keyInp = document.getElementById('aiCfgApiKey');
+  const eyeBtn = document.getElementById('btnAiKeyEye');
+  if (keyInp) keyInp.type = 'password';
+  if (eyeBtn) eyeBtn.style.color = 'var(--muted)';
   document.getElementById('aiModelModal').style.display = 'flex';
   try {
     const r = await api('/api/ai/config');
@@ -3540,9 +3703,28 @@ async function openAiModelModal() {
     document.getElementById('aiCfgEnabled').checked = !!c.enabled;
     document.getElementById('aiCfgBaseUrl').value = c.baseUrl || 'https://api.deepseek.com/v1';
     document.getElementById('aiCfgModel').value = c.model || 'deepseek-chat';
-    document.getElementById('aiCfgApiKey').value = c.apiKey || '';
+    keyInp.value = c.apiKey || '';
   } catch (e) {
     document.getElementById('aiCfgMsg').textContent = '读取配置失败：' + e.message;
+  }
+}
+
+async function toggleAiKeyVisibility() {
+  const inp = document.getElementById('aiCfgApiKey');
+  const btn = document.getElementById('btnAiKeyEye');
+  if (!inp) return;
+  if (inp.type === 'password') {
+    if (inp.value.includes('***')) {
+      try {
+        const r = await api('/api/ai/config?unmask=1');
+        if (r.config && r.config.apiKey) inp.value = r.config.apiKey;
+      } catch (e) {}
+    }
+    inp.type = 'text';
+    if (btn) btn.style.color = 'var(--accent)';
+  } else {
+    inp.type = 'password';
+    if (btn) btn.style.color = 'var(--muted)';
   }
 }
 
@@ -3576,6 +3758,269 @@ async function saveAiModelConfig() {
     msg.textContent = '保存失败：' + e.message;
   }
 }
+
+const HK_SEARCH_PRESETS = [
+  { id: 'opt_space', label: '⌥ Space', keyCode: 49, mods: 2048 },
+  { id: 'ctrl_space', label: '⌃ Space', keyCode: 49, mods: 4096 },
+  { id: 'cmd_shift_k', label: '⌘ ⇧ K', keyCode: 40, mods: 768 },
+  { id: 'cmd_shift_space', label: '⌘ ⇧ Space', keyCode: 49, mods: 768 },
+];
+const HK_IMPORT_PRESETS = [
+  { id: 'opt_i', label: '⌥ I', keyCode: 34, mods: 2048 },
+  { id: 'cmd_shift_i', label: '⌘ ⇧ I', keyCode: 34, mods: 768 },
+  { id: 'ctrl_i', label: '⌃ I', keyCode: 34, mods: 4096 },
+  { id: 'opt_n', label: '⌥ N', keyCode: 45, mods: 2048 },
+];
+
+const CARBON_KEY_MAP = {
+  KeyA:[0,'A'],KeyB:[11,'B'],KeyC:[8,'C'],KeyD:[2,'D'],KeyE:[14,'E'],KeyF:[3,'F'],KeyG:[5,'G'],KeyH:[4,'H'],
+  KeyI:[34,'I'],KeyJ:[38,'J'],KeyK:[40,'K'],KeyL:[37,'L'],KeyM:[46,'M'],KeyN:[45,'N'],KeyO:[31,'O'],KeyP:[35,'P'],
+  KeyQ:[12,'Q'],KeyR:[15,'R'],KeyS:[1,'S'],KeyT:[17,'T'],KeyU:[32,'U'],KeyV:[9,'V'],KeyW:[13,'W'],KeyX:[7,'X'],
+  KeyY:[16,'Y'],KeyZ:[6,'Z'],
+  Digit0:[29,'0'],Digit1:[18,'1'],Digit2:[19,'2'],Digit3:[20,'3'],Digit4:[21,'4'],
+  Digit5:[23,'5'],Digit6:[22,'6'],Digit7:[26,'7'],Digit8:[28,'8'],Digit9:[25,'9'],
+  Space:[49,'Space'],Enter:[36,'Return'],Tab:[48,'Tab'],Minus:[27,'-'],Equal:[24,'='],
+  BracketLeft:[33,'['],BracketRight:[30,']'],Backslash:[42,'\\'],Semicolon:[41,';'],
+  Quote:[39,"'"],Comma:[43,','],Period:[47,'.'],Slash:[44,'/'],Backquote:[50,'`'],
+  F1:[122,'F1'],F2:[120,'F2'],F3:[99,'F3'],F4:[118,'F4'],F5:[96,'F5'],F6:[97,'F6'],
+  F7:[98,'F7'],F8:[100,'F8'],F9:[101,'F9'],F10:[109,'F10'],F11:[103,'F11'],F12:[111,'F12'],
+};
+
+const MAC_RESERVED_COMBOS = new Map([
+  ['49_256', '⌘ Space（macOS 系统自带聚焦搜索）'],
+  ['49_4096', '⌃ Space（macOS 默认输入法切换，若未改系统快捷键可能冲突）'],
+  ['48_256', '⌘ Tab（macOS 应用切换）'],
+  ['12_256', '⌘ Q（系统退出应用）'],
+  ['13_256', '⌘ W（系统关闭窗口）'],
+  ['4_256', '⌘ H（系统隐藏应用）'],
+  ['46_256', '⌘ M（系统最小化窗口）'],
+  ['8_256', '⌘ C（系统复制）'],
+  ['9_256', '⌘ V（系统粘贴）'],
+  ['7_256', '⌘ X（系统剪切）'],
+  ['0_256', '⌘ A（系统全选）'],
+  ['6_256', '⌘ Z（系统撤销）'],
+]);
+
+function loadHotkeyCfg() {
+  const raw = JSON.parse(localStorage.getItem('kg_hotkeys') || 'null') || {};
+  const sPreset = HK_SEARCH_PRESETS.find((x) => x.id === raw.searchId) || HK_SEARCH_PRESETS[0];
+  const iPreset = HK_IMPORT_PRESETS.find((x) => x.id === raw.importId) || HK_IMPORT_PRESETS[0];
+  return {
+    enabled: raw.enabled !== false,
+    search: raw.search || { label: sPreset.label, keyCode: sPreset.keyCode, mods: sPreset.mods },
+    import: raw.import || { label: iPreset.label, keyCode: iPreset.keyCode, mods: iPreset.mods },
+  };
+}
+
+let hotkeyCfg = loadHotkeyCfg();
+let _recordingTarget = null;
+let _nativeCheckState = { search: { ok: true }, import: { ok: true } };
+
+function updateHotkeyBadge() {
+  const pill = document.getElementById('sidebarHotkeyPill');
+  if (!pill) return;
+  pill.textContent = hotkeyCfg.enabled ? hotkeyCfg.search.label : '已关闭';
+  pill.className = hotkeyCfg.enabled ? 'tag ok' : 'tag';
+}
+
+function renderHotkeyUI() {
+  const sLbl = document.getElementById('hkSearchLabel');
+  const iLbl = document.getElementById('hkImportLabel');
+  const sBtn = document.getElementById('hkSearchRecBtn');
+  const iBtn = document.getElementById('hkImportRecBtn');
+  if (sLbl) sLbl.textContent = _recordingTarget === 'search' ? '请直接按下组合键… (Esc取消)' : hotkeyCfg.search.label;
+  if (iLbl) iLbl.textContent = _recordingTarget === 'import' ? '请直接按下组合键… (Esc取消)' : hotkeyCfg.import.label;
+  if (sBtn) sBtn.style.borderColor = _recordingTarget === 'search' ? 'var(--accent)' : '';
+  if (iBtn) iBtn.style.borderColor = _recordingTarget === 'import' ? 'var(--accent)' : '';
+
+  const sBox = document.getElementById('hkSearchChips');
+  const iBox = document.getElementById('hkImportChips');
+  if (sBox) {
+    sBox.innerHTML = HK_SEARCH_PRESETS.map((p) => {
+      const active = hotkeyCfg.search.keyCode === p.keyCode && hotkeyCfg.search.mods === p.mods;
+      return `<button type="button" class="chip" style="${active ? 'border-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:600;' : ''}" onclick="pickHotkeyPreset('search', ${p.keyCode}, ${p.mods}, '${p.label}')">${p.label}</button>`;
+    }).join('');
+  }
+  if (iBox) {
+    iBox.innerHTML = HK_IMPORT_PRESETS.map((p) => {
+      const active = hotkeyCfg.import.keyCode === p.keyCode && hotkeyCfg.import.mods === p.mods;
+      return `<button type="button" class="chip" style="${active ? 'border-color:var(--accent);color:var(--accent);background:var(--accent-soft);font-weight:600;' : ''}" onclick="pickHotkeyPreset('import', ${p.keyCode}, ${p.mods}, '${p.label}')">${p.label}</button>`;
+    }).join('');
+  }
+}
+
+function pickHotkeyPreset(target, keyCode, mods, label) {
+  _recordingTarget = null;
+  hotkeyCfg[target] = { label, keyCode, mods };
+  renderHotkeyUI();
+  validateAllHotkeys();
+}
+
+function startHotkeyRecord(target) {
+  _recordingTarget = (_recordingTarget === target) ? null : target;
+  renderHotkeyUI();
+}
+
+function validateAllHotkeys() {
+  const msgEl = document.getElementById('hkConflictMsg');
+  const saveBtn = document.getElementById('btnSaveHotkeys');
+  if (!msgEl) return;
+
+  const enabled = document.getElementById('hkEnabled')?.checked !== false;
+  if (!enabled) {
+    msgEl.style.color = 'var(--muted)';
+    msgEl.style.background = 'var(--surface-subtle)';
+    msgEl.style.borderColor = 'var(--border)';
+    msgEl.textContent = '当前已关闭全局快捷键呼出。';
+    if (saveBtn) saveBtn.disabled = false;
+    return;
+  }
+
+  const s = hotkeyCfg.search;
+  const im = hotkeyCfg.import;
+  if (s.keyCode === im.keyCode && s.mods === im.mods) {
+    msgEl.style.color = 'var(--danger)';
+    msgEl.style.background = 'var(--danger-soft)';
+    msgEl.style.borderColor = 'rgba(225, 29, 72, 0.3)';
+    msgEl.textContent = `⚠️ 冲突：「搜索 (${s.label})」与「导入 (${im.label})」不能使用相同的快捷键，请修改其中一个。`;
+    if (saveBtn) saveBtn.disabled = true;
+    return;
+  }
+
+  const warnings = [];
+  const sRes = MAC_RESERVED_COMBOS.get(`${s.keyCode}_${s.mods}`);
+  const iRes = MAC_RESERVED_COMBOS.get(`${im.keyCode}_${im.mods}`);
+  if (sRes) warnings.push(`搜索快捷键可能与 ${sRes} 冲突`);
+  if (iRes) warnings.push(`导入快捷键可能与 ${iRes} 冲突`);
+
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphCheckHotkey) {
+      window.webkit.messageHandlers.keygraphCheckHotkey.postMessage({ target: 'search', keyCode: s.keyCode, mods: s.mods });
+      window.webkit.messageHandlers.keygraphCheckHotkey.postMessage({ target: 'import', keyCode: im.keyCode, mods: im.mods });
+    }
+  } catch (e) {}
+
+  if (!_nativeCheckState.search.ok) warnings.push(`搜索 (${s.label}) 已被系统或其他应用占用`);
+  if (!_nativeCheckState.import.ok) warnings.push(`导入 (${im.label}) 已被系统或其他应用占用`);
+
+  if (warnings.length) {
+    msgEl.style.color = '#b45309';
+    msgEl.style.background = '#fffbeb';
+    msgEl.style.borderColor = '#fde68a';
+    msgEl.textContent = '⚠️ ' + warnings.join('；') + '（建议换用其他组合键）';
+    if (saveBtn) saveBtn.disabled = (!_nativeCheckState.search.ok || !_nativeCheckState.import.ok);
+  } else {
+    msgEl.style.color = '#0f766e';
+    msgEl.style.background = '#ecfdf5';
+    msgEl.style.borderColor = 'rgba(13, 148, 136, 0.28)';
+    msgEl.textContent = `✓ 已检测：搜索 (${s.label}) 与 导入 (${im.label}) 均可用，无冲突。`;
+    if (saveBtn) saveBtn.disabled = false;
+  }
+}
+
+window.onNativeHotkeyCheckResult = function(target, ok) {
+  _nativeCheckState[target] = { ok: !!ok };
+  const s = hotkeyCfg.search;
+  const im = hotkeyCfg.import;
+  if (s.keyCode === im.keyCode && s.mods === im.mods) return;
+  const msgEl = document.getElementById('hkConflictMsg');
+  const saveBtn = document.getElementById('btnSaveHotkeys');
+  if (!msgEl || document.getElementById('hotkeyModal')?.style.display !== 'flex') return;
+  if (!_nativeCheckState.search.ok || !_nativeCheckState.import.ok) {
+    const bad = !_nativeCheckState.search.ok ? `搜索 (${s.label})` : `导入 (${im.label})`;
+    msgEl.style.color = 'var(--danger)';
+    msgEl.style.background = 'var(--danger-soft)';
+    msgEl.style.borderColor = 'rgba(225, 29, 72, 0.3)';
+    msgEl.textContent = `⚠️ 系统冲突检测：${bad} 已被系统或其他应用占用，请更换组合键。`;
+    if (saveBtn) saveBtn.disabled = true;
+  }
+};
+
+window.onNativeHotkeyRegisterResult = function(searchOk, importOk) {
+  if (!searchOk || !importOk) {
+    showToast('部分全局快捷键注册失败（可能与系统或其他应用冲突），请在「全局快捷键」中更换');
+  }
+};
+
+window.addEventListener('keydown', (e) => {
+  if (!_recordingTarget) return;
+  e.preventDefault();
+  e.stopPropagation();
+  if (e.key === 'Escape') {
+    _recordingTarget = null;
+    renderHotkeyUI();
+    return;
+  }
+  if (['Meta', 'Alt', 'Control', 'Shift'].includes(e.key)) return;
+  const mapped = CARBON_KEY_MAP[e.code];
+  if (!mapped) { showToast('暂不支持该按键，请使用字母、数字、空格或 F1-F12'); return; }
+  let mods = 0;
+  const parts = [];
+  if (e.ctrlKey)  { mods |= 4096; parts.push('⌃'); }
+  if (e.altKey)   { mods |= 2048; parts.push('⌥'); }
+  if (e.shiftKey) { mods |= 512;  parts.push('⇧'); }
+  if (e.metaKey)  { mods |= 256;  parts.push('⌘'); }
+  if (!(e.metaKey || e.altKey || e.ctrlKey)) {
+    showToast('请至少搭配 ⌘ / ⌥ / ⌃ 中的一个修饰键');
+    return;
+  }
+  parts.push(mapped[1]);
+  hotkeyCfg[_recordingTarget] = { label: parts.join(' '), keyCode: mapped[0], mods };
+  _recordingTarget = null;
+  _nativeCheckState = { search: { ok: true }, import: { ok: true } };
+  renderHotkeyUI();
+  validateAllHotkeys();
+}, true);
+
+function openHotkeyModal() {
+  _recordingTarget = null;
+  _nativeCheckState = { search: { ok: true }, import: { ok: true } };
+  document.getElementById('hkEnabled').checked = hotkeyCfg.enabled !== false;
+  renderHotkeyUI();
+  document.getElementById('hotkeyModal').style.display = 'flex';
+  validateAllHotkeys();
+}
+
+function closeHotkeyModal() {
+  _recordingTarget = null;
+  document.getElementById('hotkeyModal').style.display = 'none';
+}
+
+function pushHotkeysToNative() {
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphHotkeys) {
+      window.webkit.messageHandlers.keygraphHotkeys.postMessage({
+        enabled: hotkeyCfg.enabled !== false,
+        searchKeyCode: hotkeyCfg.search.keyCode,
+        searchMods: hotkeyCfg.search.mods,
+        importKeyCode: hotkeyCfg.import.keyCode,
+        importMods: hotkeyCfg.import.mods,
+      });
+    }
+  } catch (e) {}
+}
+
+function saveHotkeySettings() {
+  hotkeyCfg.enabled = document.getElementById('hkEnabled').checked;
+  localStorage.setItem('kg_hotkeys', JSON.stringify(hotkeyCfg));
+  updateHotkeyBadge();
+  pushHotkeysToNative();
+  closeHotkeyModal();
+  showToast(hotkeyCfg.enabled ? `全局快捷键已生效：搜索 ${hotkeyCfg.search.label} · 导入 ${hotkeyCfg.import.label}` : '已关闭全局快捷键');
+}
+
+function testSpotlightHotkey(tab) {
+  try {
+    if (window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.keygraphTestSpotlight) {
+      window.webkit.messageHandlers.keygraphTestSpotlight.postMessage(tab);
+      return;
+    }
+  } catch (e) {}
+  window.open('/spotlight?tab=' + encodeURIComponent(tab), '_blank');
+}
+
+updateHotkeyBadge();
+pushHotkeysToNative();
 async function createLease() {
   await api('/api/leases', { method: 'POST', body: JSON.stringify({ agentName: document.getElementById('leaseAgent').value, scope: document.getElementById('leaseScope').value, durationMinutes: Number(document.getElementById('leaseMins').value) || 15, maxUses: Number(document.getElementById('leaseUses').value) || 3 }) });
   await refreshAll();
