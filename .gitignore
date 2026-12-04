@@ -1,6 +1,6 @@
 # 严禁将个人加密金库、同步密文库与构建产物提交到代码仓库
 data/
-dist/
+#dist/
 node_modules/
 relay-data/
 *.kg.json
