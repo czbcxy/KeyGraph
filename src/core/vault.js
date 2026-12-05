@@ -622,12 +622,14 @@ class KeyGraphVault {
       }
     }
 
+    const aliveNodeIds = new Set(nodes.map((n) => n.id));
     const edges = [];
     const seenPairs = new Set();
     const pairKey = (a, b) => (a < b ? `${a}::${b}` : `${b}::${a}`);
 
     for (const e of this.raw.edges) {
       if (e.deleted) continue;
+      if (!aliveNodeIds.has(e.srcId) || !aliveNodeIds.has(e.dstId)) continue;
       const meta = tryDecrypt(this.keys.graphKey, e.metaEnc, { note: '' });
       seenPairs.add(pairKey(e.srcId, e.dstId));
       edges.push({

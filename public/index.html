@@ -2710,18 +2710,19 @@ function uiConfirm(title, message, danger = true, confirmText = '确认删除') 
 }
 
 async function deleteSingleNode(id, andBlock) {
-  const node = (fullData.graph.nodes || []).find((x) => x.id === id);
+  const nodeMap = new Map((fullData.graph.nodes || []).map((x) => [x.id, x]));
+  const node = nodeMap.get(id);
   if (!node) return;
-  if (node.kind === 'identity') {
-    const linked = (fullData.graph.edges || []).filter((e) => e.srcId === id || e.dstId === id);
-    if (linked.length > 0) {
-      await uiAlert(`无法删除「${node.title}」`, `该账号仍关联了 ${linked.length} 个域名，请先删除所有关联域名后再删除此账号。`);
-      return;
-    }
-  }
+  const linked = (fullData.graph.edges || []).filter((e) => {
+    if (e.srcId !== id && e.dstId !== id) return false;
+    const otherId = e.srcId === id ? e.dstId : e.srcId;
+    return nodeMap.has(otherId);
+  });
   const blockTarget = (node.domain || node.title || '').trim();
   if (andBlock && blockTarget) {
     if (!await uiConfirm(`删除并拉黑「${blockTarget}」`, `确定删除「${node.title}」并将网址「${blockTarget}」加入黑名单吗？\n加入后，该网址下的现有记录会一并清理，且以后不再导入。`, true, '删除并拉黑')) return;
+  } else if (node.kind === 'identity' && linked.length > 0) {
+    if (!await uiConfirm('确认删除账号', `「${node.title}」当前仍关联了 ${linked.length} 条记录，删除后会一并解除这些关联，确定删除吗？`, true, '确认删除')) return;
   } else {
     if (!await uiConfirm('确认删除', `确定要删除「${node.title}」吗？`, true, '确认删除')) return;
   }
@@ -2748,17 +2749,6 @@ async function deleteSelectedNodes(andBlock) {
   const ids = Array.from(checkedIds);
   if (!ids.length) { showToast('请先勾选要处理的条目'); return; }
   const nodeMap = new Map((fullData.graph.nodes || []).map((n) => [n.id, n]));
-  const edges = fullData.graph.edges || [];
-  for (const id of ids) {
-    const n = nodeMap.get(id);
-    if (n && n.kind === 'identity') {
-      const linked = edges.filter((e) => e.srcId === id || e.dstId === id);
-      if (linked.length > 0) {
-        await uiAlert(`无法批量删除「${n.title}」`, `该账号仍关联了 ${linked.length} 个域名，请先删除所有关联域名后再删除此账号。`);
-        return;
-      }
-    }
-  }
   const patterns = [];
   if (andBlock) {
     for (const id of ids) {

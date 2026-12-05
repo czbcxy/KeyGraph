@@ -288,8 +288,22 @@ function createKeyGraphServer(opts = {}) {
       if (req.method === 'POST' && pathname === '/api/vault/unlock') {
         const body = await readBody(req);
         const mp = String(body.masterPassword || '');
-        const sk = String(body.secretKey || '');
-        vault.unlock(mp, sk);
+        let sk = String(body.secretKey || '');
+        try {
+          vault.unlock(mp, sk);
+        } catch (firstErr) {
+          if (!sk) {
+            const kc = loadKeychainCredentials(vaultPath);
+            if (kc && kc.secretKey) {
+              sk = kc.secretKey;
+              vault.unlock(mp, sk);
+            } else {
+              throw firstErr;
+            }
+          } else {
+            throw firstErr;
+          }
+        }
         pendingEnrollCreds = { masterPassword: mp, secretKey: sk };
         const alreadyBound = hasKeychainCredentials(vaultPath);
         if (alreadyBound) {
