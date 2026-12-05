@@ -55,7 +55,10 @@ function copyToSystemClipboard(text) {
       return true;
     }
     if (process.platform === 'win32') {
-      execFileSync('clip', [], { input: val });
+      execFileSync('powershell', [
+        '-NoProfile', '-NonInteractive', '-Command',
+        '[Console]::InputEncoding = [System.Text.Encoding]::UTF8; $t = [Console]::In.ReadToEnd(); Set-Clipboard -Value $t',
+      ], { input: val, timeout: 4000 });
       return true;
     }
   } catch (e) {}
@@ -74,11 +77,13 @@ function sendJson(res, status, obj) {
 
 function resolveDefaultVaultPath() {
   const legacyPath = path.join(__dirname, '..', 'data', 'vault.kg.json');
-  if (process.platform === 'darwin') {
-    const appSupportDir = path.join(os.homedir(), 'Library', 'Application Support', 'KeyGraph');
-    const appSupportVault = path.join(appSupportDir, 'vault.kg.json');
+  if (process.platform === 'darwin' || process.platform === 'win32') {
+    const baseDir = process.platform === 'darwin'
+      ? path.join(os.homedir(), 'Library', 'Application Support', 'KeyGraph')
+      : path.join(process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming'), 'KeyGraph');
+    const appSupportVault = path.join(baseDir, 'vault.kg.json');
     try {
-      fs.mkdirSync(appSupportDir, { recursive: true });
+      fs.mkdirSync(baseDir, { recursive: true });
       if (!fs.existsSync(appSupportVault) && fs.existsSync(legacyPath)) {
         fs.copyFileSync(legacyPath, appSupportVault);
       }
@@ -158,7 +163,7 @@ function createKeyGraphServer(opts = {}) {
           exists: vault.exists(),
           unlocked: vault.isUnlocked(),
           biometricAvailable: bioBound,
-          canEnrollBiometric: process.platform === 'darwin' && vault.isUnlocked() && !bioBound && !!pendingEnrollCreds,
+          canEnrollBiometric: (process.platform === 'darwin' || process.platform === 'win32') && vault.isUnlocked() && !bioBound && !!pendingEnrollCreds,
           vaultPath,
           extensionPath: extDir,
           mcpCommand: `node ${path.join(__dirname, 'mcp-server.js')}`,
@@ -276,7 +281,7 @@ function createKeyGraphServer(opts = {}) {
           ok: true,
           secretKey,
           biometricAvailable: false,
-          canEnrollBiometric: process.platform === 'darwin',
+          canEnrollBiometric: (process.platform === 'darwin' || process.platform === 'win32'),
         });
       }
 
@@ -294,7 +299,7 @@ function createKeyGraphServer(opts = {}) {
         return sendJson(res, 200, {
           ok: true,
           biometricAvailable: alreadyBound,
-          canEnrollBiometric: process.platform === 'darwin' && !alreadyBound,
+          canEnrollBiometric: (process.platform === 'darwin' || process.platform === 'win32') && !alreadyBound,
         });
       }
 

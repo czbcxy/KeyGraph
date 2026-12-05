@@ -14,8 +14,9 @@
 | **macOS 独立完整版（推荐，Apple Silicon）** | [`dist/KeyGraph-0.1.0-macOS-arm64-standalone.dmg`](dist/KeyGraph-0.1.0-macOS-arm64-standalone.dmg) | 内置 Node.js v22 运行时，**零依赖开箱即用**（含 Touch ID、原生语音识别、全局快捷键与菜单栏常驻） |
 | **macOS 轻量版（Apple Silicon）** | [`dist/KeyGraph-0.1.0-macOS-arm64-lite.dmg`](dist/KeyGraph-0.1.0-macOS-arm64-lite.dmg) | 体积仅约 1.5 MB，适合本机已安装 Node.js >= 20 的开发者 |
 | **Chrome / Edge / Arc / Brave 浏览器扩展** | [`dist/keygraph-chrome-extension-v0.1.0.zip`](dist/keygraph-chrome-extension-v0.1.0.zip) | 登录改密自动收集 & 零明文网页自动填充（亦可在客户端内点击「一键安装浏览器插件」直接引导加载） |
-| **Android 安装包** | [`dist/KeyGraph-0.1.0-Android.apk`](dist/KeyGraph-0.1.0-Android.apk) | 移动端近场同步伴侣（支持指纹/锁屏认证与局域网自动发现） |
-| **iOS 测试包（未签名）** | [`dist/KeyGraph-0.1.0-iOS-unsigned.ipa`](dist/KeyGraph-0.1.0-iOS-unsigned.ipa) | iOS 伴侣端构建产物（需自签或 Xcode 部署） |
+| **Windows 客户端（Electron）** | GitHub Actions / `npm run dist:win` | 支持 Windows Hello 生物识别（DPAPI）、系统托盘、`Ctrl+Shift+Space` 悬浮搜索与本机 Chrome/Edge/Brave 同步 |
+| **Android 安装包** | [`dist/KeyGraph-0.1.0-Android.apk`](dist/KeyGraph-0.1.0-Android.apk) | 移动端近场同步伴侣（单主密码 + 指纹直入、局域网自动发现、AI 配置同步与 LWW CRDT 合并） |
+| **iOS 测试包（未签名）** | [`dist/KeyGraph-0.1.0-iOS-unsigned.ipa`](dist/KeyGraph-0.1.0-iOS-unsigned.ipa) | iOS 伴侣端构建产物（Swift + CryptoKit，需自签或 Xcode 部署） |
 
 > 💡 **macOS 首次打开提示**：若通过未签名包首次运行，右键 `.app` 选择「打开」或执行 `xattr -cr /Applications/KeyGraph.app` 即可。
 
@@ -31,14 +32,14 @@
 - 即使主窗口已关闭退居顶部菜单栏，在任意软件中按下快捷键即可弹出屏幕中央悬浮面板（默认搜索 `⌥ Space`、导入 `⌥ I`），支持 `Esc` 关闭、回车一键复制。
 - 可在 **「功能中心 → 全局快捷键」** 中点击自定义录入任意组合键，并具备 **应用内重复 + macOS 系统保留键 + Carbon 系统占用** 三层实时冲突检测。
 
-### 3. 顶部菜单栏常驻 & Touch ID 解锁
-- 关闭主窗口、按 `⌘Q` 或在 Dock 点击「退出」后，自动收起窗口并常驻顶部菜单栏小钥匙图标（如需彻底退出，右键顶部小钥匙选「彻底退出灵钥」）。
-- 支持 macOS Touch ID 原生指纹解锁；点击顶部小钥匙即可直接搜索、查看明文或一键复制账号密码。
+### 3. 顶部菜单栏 / 系统托盘常驻 & 生物识别解锁
+- **macOS**：关闭主窗口、按 `⌘Q` 或在 Dock 点击「退出」后自动退居顶部菜单栏小钥匙，支持 **Touch ID** 指纹解锁。
+- **Windows**：基于 Electron 实现系统托盘常驻、`Ctrl+Shift+Space` 全局悬浮搜索窗，并支持 **Windows Hello（DPAPI）** 生物识别解锁（金库默认存于 `%APPDATA%\KeyGraph\vault.kg.json`）。
 
 ### 4. 四位一体极速导入：直连浏览器 / 插件 / 语音 / AI 解析
-- **一键同步浏览器密码**：直接通过 macOS 官方钥匙串授权读取本机 Chrome / Edge / Arc / Brave 已保存密码并去重入库，无需手动导出 CSV。
+- **一键同步浏览器密码（macOS & Windows）**：macOS 通过系统钥匙串、Windows 通过 DPAPI 直接解密本机 Chrome / Edge / Arc / Brave 密码并去重入库；内置已删除墓碑与内网/测试端口垃圾拦截，清理后不会再被重复拉回。
 - **一键安装浏览器插件**：自动识别本机已安装浏览器，跳转扩展管理页并高亮选中插件目录。
-- **原生语音 + 可选大模型拆解**：内置 macOS 原生实时语音听写，可选配置 DeepSeek / OpenAI / 通义千问 / 本地 Ollama 对口语碎片精准拆解（API Key 本地加密存储）；同时自动拦截无有效凭证的误输入，绝不产生垃圾记录。
+- **随口记 + AI 拆解（桌面端与手机端同步可用）**：支持配置 DeepSeek / OpenAI / 通义千问 / 本地 Ollama 对口语碎片精准拆解（`aiConfigEnc` 加密存储并在手机配对同步时自动下发给手机端复用）。
 - **CSV 拖放**：支持拖放浏览器导出的 `.csv` 文件松手即导。
 
 ### 5. AI Agent 安全接入（MCP 协议）
@@ -84,4 +85,8 @@ npm run relay
 
 # 4. 重新编译并打包 macOS Lite + Standalone 双版本 DMG
 npm run dist:mac:native
+
+# 5. 在 Windows 上打包安装版与便携版 .exe（或推送 Tag 由 GitHub Actions 自动构建）
+npm install --no-save electron electron-builder
+npm run dist:win
 ```

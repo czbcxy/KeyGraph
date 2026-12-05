@@ -16,11 +16,43 @@ function accountKeyForVault(vaultPath) {
   return 'vault_' + crypto.createHash('sha256').update(norm).digest('hex').slice(0, 16);
 }
 
+function winDpapiPath(vaultPath) {
+  const dir = path.dirname(path.resolve(String(vaultPath || 'default')));
+  return path.join(dir, `keygraph-win-bio-${accountKeyForVault(vaultPath)}.dpapi`);
+}
+
 function saveKeychainCredentials(vaultPath, { masterPassword, secretKey }) {
-  if (process.platform !== 'darwin' || !masterPassword || !secretKey) return false;
+  if (!masterPassword || secretKey === undefined) return false;
+  const payloadJson = JSON.stringify({ masterPassword, secretKey: String(secretKey || '') });
+  if (process.platform === 'win32') {
+    try {
+      const target = winDpapiPath(vaultPath);
+      fs.mkdirSync(path.dirname(target), { recursive: true });
+      const ps = [
+        '[Console]::InputEncoding = [System.Text.Encoding]::UTF8',
+        '$raw = [Console]::In.ReadToEnd()',
+        'Add-Type -AssemblyName System.Security',
+        '$bytes = [System.Text.Encoding]::UTF8.GetBytes($raw)',
+        '$enc = [System.Security.Cryptography.ProtectedData]::Protect($bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)',
+        '[Convert]::ToBase64String($enc)',
+      ].join('; ');
+      const b64 = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+        input: payloadJson,
+        encoding: 'utf8',
+        timeout: 8000,
+      }).trim();
+      if (!b64) return false;
+      fs.writeFileSync(target, b64, 'utf8');
+      bioFailCounter.delete(accountKeyForVault(vaultPath));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  if (process.platform !== 'darwin') return false;
   try {
     const acct = accountKeyForVault(vaultPath);
-    const payload = Buffer.from(JSON.stringify({ masterPassword, secretKey }), 'utf8').toString('base64');
+    const payload = Buffer.from(payloadJson, 'utf8').toString('base64');
     execFileSync('/usr/bin/security', [
       'add-generic-password',
       '-U',
@@ -36,6 +68,31 @@ function saveKeychainCredentials(vaultPath, { masterPassword, secretKey }) {
 }
 
 function loadKeychainCredentials(vaultPath) {
+  if (process.platform === 'win32') {
+    try {
+      const target = winDpapiPath(vaultPath);
+      if (!fs.existsSync(target)) return null;
+      const b64 = fs.readFileSync(target, 'utf8').trim();
+      if (!b64) return null;
+      const ps = [
+        '$b64 = [Console]::In.ReadToEnd().Trim()',
+        'Add-Type -AssemblyName System.Security',
+        '$bytes = [Convert]::FromBase64String($b64)',
+        '$dec = [System.Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)',
+        '[System.Text.Encoding]::UTF8.GetString($dec)',
+      ].join('; ');
+      const raw = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+        input: b64,
+        encoding: 'utf8',
+        timeout: 8000,
+      }).trim();
+      const parsed = JSON.parse(raw);
+      if (parsed && parsed.masterPassword && parsed.secretKey !== undefined) return parsed;
+      return null;
+    } catch (e) {
+      return null;
+    }
+  }
   if (process.platform !== 'darwin') return null;
   try {
     const acct = accountKeyForVault(vaultPath);
@@ -47,7 +104,7 @@ function loadKeychainCredentials(vaultPath) {
     ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
     if (!out) return null;
     const parsed = JSON.parse(Buffer.from(out, 'base64').toString('utf8'));
-    if (parsed && parsed.masterPassword && parsed.secretKey) return parsed;
+    if (parsed && parsed.masterPassword && parsed.secretKey !== undefined) return parsed;
     return null;
   } catch (e) {
     return null;
@@ -59,9 +116,18 @@ function hasKeychainCredentials(vaultPath) {
 }
 
 function deleteKeychainCredentials(vaultPath) {
-  if (process.platform !== 'darwin') return false;
   const acct = accountKeyForVault(vaultPath);
   bioFailCounter.delete(acct);
+  if (process.platform === 'win32') {
+    try {
+      const target = winDpapiPath(vaultPath);
+      if (fs.existsSync(target)) fs.unlinkSync(target);
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+  if (process.platform !== 'darwin') return false;
   try {
     execFileSync('/usr/bin/security', [
       'delete-generic-password',
@@ -108,8 +174,28 @@ function promptMacBiometric(reason, mode = 'unlock') {
       if (mock === 'ok') return resolve({ ok: true, reason: 'ok', code: 0 });
       return resolve({ ok: false, reason: mock, code: -1, message: 'mock_' + mock });
     }
+    if (process.platform === 'win32') {
+      const msg = String(reason || '请验证 Windows Hello 以解锁灵钥').replace(/'/g, "''");
+      const ps = [
+        'Add-Type -AssemblyName System.Runtime.WindowsRuntime',
+        '$null = [Windows.Security.Credentials.UI.UserConsentVerifier,Windows.Security.Credentials.UI,ContentType=WindowsRuntime]',
+        '$asTaskGeneric = ([System.WindowsRuntimeSystemExtensions].GetMethods() | Where-Object { $_.Name -eq "AsTask" -and $_.GetParameters().Count -eq 1 -and $_.GetParameters()[0].ParameterType.Name -eq "IAsyncOperation`1" })[0]',
+        'Function Await($WinRtTask, $ResultType) { $netTask = $asTaskGeneric.MakeGenericMethod($ResultType).Invoke($null, @($WinRtTask)); $netTask.Wait(-1) | Out-Null; $netTask.Result }',
+        '$avail = Await ([Windows.Security.Credentials.UI.UserConsentVerifier]::CheckAvailabilityAsync()) ([Windows.Security.Credentials.UI.UserConsentVerifierAvailability])',
+        'if ($avail -ne "Available") { Write-Output ("UNAVAILABLE:" + $avail); exit 0 }',
+        `$res = Await ([Windows.Security.Credentials.UI.UserConsentVerifier]::RequestVerificationAsync('${msg}')) ([Windows.Security.Credentials.UI.UserConsentVerificationResult])`,
+        'Write-Output ("RESULT:" + $res)',
+      ].join('; ');
+      return execFile('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], { timeout: 60000 }, (err, stdout) => {
+        const out = String(stdout || '').trim();
+        if (out.includes('RESULT:Verified')) return resolve({ ok: true, reason: 'ok', code: 0 });
+        if (out.includes('RESULT:Canceled')) return resolve({ ok: false, reason: 'cancelled', code: -2 });
+        if (out.includes('UNAVAILABLE:')) return resolve({ ok: false, reason: 'unavailable', code: -6, message: out });
+        return resolve({ ok: false, reason: 'auth_failed', code: -1, message: out || (err && err.message) || 'Windows Hello 验证未通过' });
+      });
+    }
     if (process.platform !== 'darwin') {
-      return resolve({ ok: false, reason: 'unavailable', code: -6, message: '仅 macOS 支持 Touch ID' });
+      return resolve({ ok: false, reason: 'unavailable', code: -6, message: '仅 macOS / Windows 支持生物识别' });
     }
     const bin = findBiometricHelper();
     if (!bin) {

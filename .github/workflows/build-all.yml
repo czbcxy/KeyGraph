@@ -26,6 +26,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci || npm install
+      - run: npm install --no-save electron electron-builder
       - run: npm test
       - run: ${{ matrix.cmd }}
       - uses: actions/upload-artifact@v4

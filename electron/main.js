@@ -1,13 +1,17 @@
 // KeyGraph（灵钥）· 跨平台原生桌面应用主进程（macOS / Windows / Linux）
+const fs = require('fs');
 const path = require('path');
-const { app, BrowserWindow, shell } = require('electron');
+const { app, BrowserWindow, Tray, Menu, globalShortcut, nativeImage, shell } = require('electron');
 const { createKeyGraphServer } = require('../src/server');
 const { createRelayServer } = require('../src/sync/relay-server');
 
 let mainWindow = null;
+let spotlightWindow = null;
+let tray = null;
 let kgServer = null;
 let relayServer = null;
 let activePort = 4177;
+let isQuiting = false;
 
 function startEmbeddedServers() {
   return new Promise((resolve) => {
@@ -59,7 +63,8 @@ function createWindow(port) {
     minWidth: 1024,
     minHeight: 680,
     title: 'KeyGraph（灵钥）— 零知识身份关系图谱 & AI 凭证网关',
-    backgroundColor: '#0b1020',
+    backgroundColor: '#fef6ee',
+    autoHideMenuBar: true,
     titleBarStyle: process.platform === 'darwin' ? 'hiddenInset' : 'default',
     webPreferences: {
       nodeIntegration: false,
@@ -78,25 +83,121 @@ function createWindow(port) {
     return { action: 'deny' };
   });
 
+  mainWindow.on('close', (e) => {
+    if (!isQuiting && tray) {
+      e.preventDefault();
+      mainWindow.hide();
+    }
+  });
+
   mainWindow.on('closed', () => {
     mainWindow = null;
+  });
+}
+
+function toggleSpotlight() {
+  if (spotlightWindow && !spotlightWindow.isDestroyed()) {
+    if (spotlightWindow.isVisible()) {
+      spotlightWindow.hide();
+    } else {
+      spotlightWindow.show();
+      spotlightWindow.focus();
+    }
+    return;
+  }
+  spotlightWindow = new BrowserWindow({
+    width: 620,
+    height: 460,
+    frame: false,
+    resizable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    transparent: true,
+    backgroundColor: '#00000000',
+    webPreferences: {
+      nodeIntegration: false,
+      contextIsolation: true,
+    },
+  });
+  spotlightWindow.loadURL(`http://127.0.0.1:${activePort}/spotlight.html`);
+  spotlightWindow.on('blur', () => {
+    if (spotlightWindow && !spotlightWindow.isDestroyed()) spotlightWindow.hide();
+  });
+}
+
+function setupTray() {
+  try {
+    const iconCandidates = [
+      path.join(__dirname, '..', 'build', 'icon.png'),
+      path.join(__dirname, '..', 'macos', 'AppIcon.png'),
+    ];
+    const iconPath = iconCandidates.find((p) => fs.existsSync(p));
+    const img = iconPath ? nativeImage.createFromPath(iconPath).resize({ width: 18, height: 18 }) : nativeImage.createEmpty();
+    tray = new Tray(img);
+    tray.setToolTip('灵钥 KeyGraph');
+    const menu = Menu.buildFromTemplate([
+      {
+        label: '打开灵钥主界面',
+        click: () => {
+          if (!mainWindow) createWindow(activePort);
+          else { mainWindow.show(); mainWindow.focus(); }
+        },
+      },
+      {
+        label: '快捷呼出搜索 (Ctrl+Shift+Space)',
+        click: () => toggleSpotlight(),
+      },
+      { type: 'separator' },
+      {
+        label: '退出灵钥',
+        click: () => { isQuiting = true; app.quit(); },
+      },
+    ]);
+    tray.setContextMenu(menu);
+    tray.on('double-click', () => {
+      if (!mainWindow) createWindow(activePort);
+      else { mainWindow.show(); mainWindow.focus(); }
+    });
+  } catch (e) {}
+}
+
+const gotLock = app.requestSingleInstanceLock();
+if (!gotLock) {
+  app.quit();
+} else {
+  app.on('second-instance', () => {
+    if (mainWindow) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.show();
+      mainWindow.focus();
+    }
   });
 }
 
 app.whenReady().then(async () => {
   const port = await startEmbeddedServers();
   createWindow(port);
+  setupTray();
+  try {
+    globalShortcut.register('CommandOrControl+Shift+Space', () => toggleSpotlight());
+  } catch (e) {}
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) createWindow(activePort);
+    else if (mainWindow) { mainWindow.show(); mainWindow.focus(); }
   });
 });
 
 app.on('window-all-closed', () => {
-  if (process.platform !== 'darwin') app.quit();
+  if (process.platform !== 'darwin' && !tray) app.quit();
+});
+
+app.on('will-quit', () => {
+  try { globalShortcut.unregisterAll(); } catch (e) {}
 });
 
 app.on('before-quit', () => {
+  isQuiting = true;
   try { if (kgServer) kgServer.close(); } catch (e) {}
   try { if (relayServer) relayServer.close(); } catch (e) {}
 });

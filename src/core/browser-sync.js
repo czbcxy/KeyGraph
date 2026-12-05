@@ -454,10 +454,131 @@ function decryptChromiumPassword(pwHex, aesKey, dbVersion) {
   return dec.toString('utf8');
 }
 
-// 直接通过 macOS 官方钥匙串授权读取本机 Chrome / Edge / Arc / Brave 已保存密码并去重同步
+function decryptWinDpapiB64(b64) {
+  const ps = [
+    '$b64 = [Console]::In.ReadToEnd().Trim()',
+    'Add-Type -AssemblyName System.Security',
+    '$bytes = [Convert]::FromBase64String($b64)',
+    '$dec = [System.Security.Cryptography.ProtectedData]::Unprotect($bytes, $null, [System.Security.Cryptography.DataProtectionScope]::CurrentUser)',
+    '[Convert]::ToBase64String($dec)',
+  ].join('; ');
+  const outB64 = execFileSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', ps], {
+    input: String(b64 || ''),
+    encoding: 'utf8',
+    timeout: 8000,
+  }).trim();
+  return Buffer.from(outB64, 'base64');
+}
+
+function decryptWinChromiumPassword(pwBuf, masterKey) {
+  if (!pwBuf || pwBuf.length === 0) return '';
+  const buf = Buffer.isBuffer(pwBuf) ? pwBuf : Buffer.from(pwBuf);
+  const prefix = buf.slice(0, 3).toString('utf8');
+  if ((prefix === 'v10' || prefix === 'v11') && masterKey && buf.length > 31) {
+    const iv = buf.slice(3, 15);
+    const ctWithTag = buf.slice(15);
+    const ct = ctWithTag.slice(0, ctWithTag.length - 16);
+    const tag = ctWithTag.slice(ctWithTag.length - 16);
+    const decipher = crypto.createDecipheriv('aes-256-gcm', masterKey, iv);
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(ct), decipher.final()]).toString('utf8');
+  }
+  return '';
+}
+
+function syncWindowsChromiumBrowsers(vault) {
+  let DatabaseSync = null;
+  try {
+    ({ DatabaseSync } = require('node:sqlite'));
+  } catch (e) {
+    throw new Error('Windows 浏览器直连需要 Node.js 22+（内置 node:sqlite）');
+  }
+  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
+  const browsers = [
+    { label: 'Chrome', baseDir: path.join(localAppData, 'Google', 'Chrome', 'User Data') },
+    { label: 'Edge', baseDir: path.join(localAppData, 'Microsoft', 'Edge', 'User Data') },
+    { label: 'Brave', baseDir: path.join(localAppData, 'BraveSoftware', 'Brave-Browser', 'User Data') },
+  ];
+  const entries = [];
+  const browsersScanned = [];
+  const deniedBrowsers = [];
+
+  for (const b of browsers) {
+    const localStatePath = path.join(b.baseDir, 'Local State');
+    if (!fs.existsSync(b.baseDir) || !fs.existsSync(localStatePath)) continue;
+    let profileDirs = [];
+    try {
+      profileDirs = fs.readdirSync(b.baseDir)
+        .filter((d) => d === 'Default' || /^Profile\s+\d+$/i.test(d))
+        .map((d) => ({ name: d, dbPath: path.join(b.baseDir, d, 'Login Data') }))
+        .filter((p) => fs.existsSync(p.dbPath));
+    } catch (e) { continue; }
+    if (!profileDirs.length) continue;
+
+    let masterKey = null;
+    try {
+      const ls = JSON.parse(fs.readFileSync(localStatePath, 'utf8'));
+      const encKeyB64 = ls && ls.os_crypt && ls.os_crypt.encrypted_key;
+      if (encKeyB64) {
+        const rawKey = Buffer.from(encKeyB64, 'base64');
+        const dpapiBlob = rawKey.slice(5); // strip "DPAPI"
+        masterKey = decryptWinDpapiB64(dpapiBlob.toString('base64'));
+      }
+    } catch (e) {
+      deniedBrowsers.push(b.label);
+      continue;
+    }
+    if (!masterKey || masterKey.length !== 32) {
+      deniedBrowsers.push(b.label);
+      continue;
+    }
+    browsersScanned.push(b.label);
+
+    for (const prof of profileDirs) {
+      const tmpDb = path.join(os.tmpdir(), `kg-win-ld-${Date.now()}-${Math.random().toString(36).slice(2)}.db`);
+      try {
+        fs.copyFileSync(prof.dbPath, tmpDb);
+        const db = new DatabaseSync(tmpDb, { readOnly: true });
+        const rows = db.prepare('SELECT origin_url, username_value, password_value FROM logins WHERE blacklisted_by_user = 0').all();
+        db.close();
+        for (const r of rows) {
+          const url = String(r.origin_url || '').trim();
+          const username = String(r.username_value || '').trim();
+          let password = '';
+          try { password = decryptWinChromiumPassword(r.password_value, masterKey); } catch (e) {}
+          if ((!url && !username) || (!username && !password)) continue;
+          const domain = normalizeDomain(url);
+          entries.push({
+            url,
+            domain,
+            title: domain || url,
+            username,
+            password,
+            source: 'csv',
+            sourceDetail: `${b.label} (${prof.name})`,
+            updatedAt: Date.now(),
+          });
+        }
+      } catch (e) {
+      } finally {
+        try { if (fs.existsSync(tmpDb)) fs.unlinkSync(tmpDb); } catch (e) {}
+      }
+    }
+  }
+
+  const summary = entries.length
+    ? syncAndDedupePasswords(vault, entries)
+    : { scanned: 0, created: 0, merged: 0, autoLinked: 0, conflictsResolved: 0, blockedSkipped: 0, conflictDetails: [] };
+  return { browsersScanned, deniedBrowsers, summary };
+}
+
+// 直接通过系统授权读取本机 Chrome / Edge / Arc / Brave 已保存密码并去重同步
 function syncLocalChromiumBrowsers(vault) {
+  if (process.platform === 'win32') {
+    return syncWindowsChromiumBrowsers(vault);
+  }
   if (process.platform !== 'darwin') {
-    throw new Error('一键直连浏览器目前仅支持 macOS');
+    throw new Error('一键直连浏览器目前仅支持 macOS 与 Windows');
   }
   const appSupport = path.join(os.homedir(), 'Library', 'Application Support');
   const browsers = [
