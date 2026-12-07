@@ -433,13 +433,20 @@ final class LocalVaultServer {
 
         if path == "/api/nearby/snapshot" {
             let disk = rawVault ?? loadVaultFromDisk() ?? [:]
-            return (200, [
+            var outObj: [String: Any] = [
                 "deviceId": deviceId,
                 "name": "\(UIDevice.current.name) (iOS)",
                 "platform": "iOS",
                 "nodes": disk["nodes"] ?? [],
                 "edges": disk["edges"] ?? []
-            ])
+            ]
+            if let gk = graphKey, let sk = secretKey {
+                outObj["vaultKeys"] = ["gk": gk.base64EncodedString(), "sk": sk.base64EncodedString()]
+            }
+            if let aiEnc = disk["aiConfigEnc"] {
+                outObj["aiConfigEnc"] = aiEnc
+            }
+            return (200, outObj)
         }
         if path == "/api/nearby/apply" {
             var v = rawVault ?? loadVaultFromDisk() ?? ["schemaVersion": 1, "createdAt": Int(Date().timeIntervalSince1970 * 1000)]

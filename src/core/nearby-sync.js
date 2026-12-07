@@ -401,6 +401,15 @@ async function mergeNearbyPeer(vault, peer) {
   const token = (trusted && trusted.peerToken) || peer.peerToken || '';
 
   const snap = await postJson(`http://${peer.host}:${peer.port}/api/nearby/snapshot`, { peerToken: token });
+  if (snap.vaultKeys && snap.vaultKeys.gk && snap.vaultKeys.sk && typeof vault.adoptVaultKeys === 'function') {
+    vault.adoptVaultKeys(
+      Buffer.from(String(snap.vaultKeys.gk), 'base64'),
+      Buffer.from(String(snap.vaultKeys.sk), 'base64')
+    );
+  }
+  if (snap.aiConfigEnc && !vault.raw.aiConfigEnc) {
+    vault.raw.aiConfigEnc = snap.aiConfigEnc;
+  }
   const mergedN = mergeEncryptedList(vault.raw.nodes, snap.nodes || []);
   const mergedE = mergeEncryptedList(vault.raw.edges, snap.edges || []);
   vault.raw.nodes = mergedN.list;

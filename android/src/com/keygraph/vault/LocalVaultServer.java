@@ -407,6 +407,15 @@ public class LocalVaultServer {
             res.put("deviceId", deviceId);
             res.put("name", Build.MODEL + " (Android)");
             res.put("platform", "Android");
+            if (graphKey != null && secretKey != null) {
+                JSONObject vk = new JSONObject();
+                vk.put("gk", android.util.Base64.encodeToString(graphKey, android.util.Base64.NO_WRAP));
+                vk.put("sk", android.util.Base64.encodeToString(secretKey, android.util.Base64.NO_WRAP));
+                res.put("vaultKeys", vk);
+            }
+            if (rawVault != null && rawVault.has("aiConfigEnc") && !rawVault.isNull("aiConfigEnc")) {
+                res.put("aiConfigEnc", rawVault.getJSONObject("aiConfigEnc"));
+            }
             res.put("nodes", nodes == null ? new JSONArray() : nodes);
             res.put("edges", edges == null ? new JSONArray() : edges);
             sendJson(out, 200, res.toString());

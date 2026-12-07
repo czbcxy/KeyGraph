@@ -7,6 +7,7 @@ const {
   encryptAESGCM,
   decryptAESGCM,
   createKeyEnvelope,
+  wrapKeysEnvelope,
   unlockKeyEnvelope,
   passwordFingerprint,
 } = require('./crypto');
@@ -74,6 +75,7 @@ class KeyGraphVault {
     this.vaultPath = vaultPath;
     this.keys = null; // { graphKey, secretKey }
     this.recoveryKey = ''; // 解锁态内存保留恢复码，仅用于本地近场配对向手机下发恢复码
+    this.masterPassword = ''; // 解锁态内存保留主密码，仅用于在三端同步对齐密钥后重封本地信封
     this.raw = null;  // 磁盘 JSON（全密文存储）
   }
 
@@ -89,6 +91,7 @@ class KeyGraphVault {
     const secretKey = customSecretKey !== undefined ? String(customSecretKey) : generateSecretKey();
     const { envelope, keys } = createKeyEnvelope(masterPassword, secretKey);
     this.keys = keys;
+    this.masterPassword = String(masterPassword || '');
     this.recoveryKey = String(secretKey || '').trim().toUpperCase();
     this.raw = {
       schemaVersion: 1,
@@ -111,6 +114,7 @@ class KeyGraphVault {
       const keys = unlockKeyEnvelope(raw.envelope, masterPassword, secretKey);
       this.raw = raw;
       this.keys = keys;
+      this.masterPassword = String(masterPassword || '');
       this.recoveryKey = String(secretKey || '').trim().toUpperCase();
       this.enrichExistingSiteTitles();
       return true;
@@ -121,7 +125,36 @@ class KeyGraphVault {
 
   lock() {
     this.keys = null;
+    this.masterPassword = '';
     this.recoveryKey = '';
+  }
+
+  adoptVaultKeys(newGraphKey, newSecretKey) {
+    this._requireUnlocked();
+    if (!Buffer.isBuffer(newGraphKey) || !Buffer.isBuffer(newSecretKey)) return false;
+    if (this.keys.graphKey.equals(newGraphKey) && this.keys.secretKey.equals(newSecretKey)) return false;
+    for (const rec of (this.raw.nodes || [])) {
+      if (rec.graphMetaEnc) {
+        const meta = tryDecrypt(this.keys.graphKey, rec.graphMetaEnc);
+        if (meta) rec.graphMetaEnc = encryptAESGCM(newGraphKey, meta);
+      }
+      if (rec.secretBlobEnc) {
+        const sec = tryDecrypt(this.keys.secretKey, rec.secretBlobEnc);
+        if (sec) rec.secretBlobEnc = encryptAESGCM(newSecretKey, sec);
+      }
+    }
+    for (const e of (this.raw.edges || [])) {
+      if (e.metaEnc) {
+        const meta = tryDecrypt(this.keys.graphKey, e.metaEnc);
+        if (meta) e.metaEnc = encryptAESGCM(newGraphKey, meta);
+      }
+    }
+    this.keys = { graphKey: newGraphKey, secretKey: newSecretKey };
+    if (this.masterPassword) {
+      this.raw.envelope = wrapKeysEnvelope(this.masterPassword, this.recoveryKey || '', newGraphKey, newSecretKey);
+    }
+    this._persist();
+    return true;
   }
 
   // 自动将历史裸域名记录（如 www.bilibili.com / www.amazon.cn）补全为易懂的中文网站名

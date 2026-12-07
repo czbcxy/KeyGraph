@@ -42,20 +42,23 @@ function decryptAESGCM(keyBuf, blob) {
   return JSON.parse(dec.toString('utf8'));
 }
 
-function createKeyEnvelope(masterPassword, secretKey) {
+function wrapKeysEnvelope(masterPassword, secretKey, graphKey, secretPayloadKey) {
   const saltHex = crypto.randomBytes(16).toString('hex');
   const kek = deriveKEK(masterPassword, secretKey, saltHex);
+  return {
+    version: 1,
+    kdf: 'scrypt',
+    salt: saltHex,
+    wrappedGraphKey: encryptAESGCM(kek, { k: graphKey.toString('base64') }),
+    wrappedSecretKey: encryptAESGCM(kek, { k: secretPayloadKey.toString('base64') }),
+  };
+}
+
+function createKeyEnvelope(masterPassword, secretKey) {
   const graphKey = crypto.randomBytes(32);
   const secretPayloadKey = crypto.randomBytes(32);
-
   return {
-    envelope: {
-      version: 1,
-      kdf: 'scrypt',
-      salt: saltHex,
-      wrappedGraphKey: encryptAESGCM(kek, { k: graphKey.toString('base64') }),
-      wrappedSecretKey: encryptAESGCM(kek, { k: secretPayloadKey.toString('base64') }),
-    },
+    envelope: wrapKeysEnvelope(masterPassword, secretKey, graphKey, secretPayloadKey),
     keys: { graphKey, secretKey: secretPayloadKey },
   };
 }
@@ -81,6 +84,7 @@ module.exports = {
   encryptAESGCM,
   decryptAESGCM,
   createKeyEnvelope,
+  wrapKeysEnvelope,
   unlockKeyEnvelope,
   passwordFingerprint,
 };
